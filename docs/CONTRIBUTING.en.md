@@ -99,6 +99,16 @@ CI builds the launcher on Windows and opens its real window with `--selftest-win
 - Nothing is leaked on purpose (`mem::forget` is denied).
 - Dependencies are checked against the RustSec database on every run (`cargo audit`): a known vulnerability fails the build, and unmaintained crates are listed for the reviewer.
 
+### About the check messages
+
+The tone of CI's messages may be hard for some people to accept.
+
+This is the project's style, and it is not going away because someone dislikes it. Every message names the file, the line, what is wrong and how to fix it; the jab is always aimed at the line of code, never at whoever wrote it. The maintainers get the very same words.
+
+**If you cannot stand this tone, please do not contribute to this project.** That is not said in anger; we simply will not blur the messages to keep everyone comfortable.
+
+**If you truly love this project, and a message is wrong, unclear, or crosses the line from the code to the person, open an issue and tell us.** Include the message and your reasons; if they hold, we change it.
+
 ## Commits and pull requests
 
 Commit messages and PR titles use Conventional Commits prefixes with a short Traditional Chinese summary: `feat:`, `fix:`, `docs:`, `style:`, `refactor:`, `test:`, `ci:`, `chore:`.
