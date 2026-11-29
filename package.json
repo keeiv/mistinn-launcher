@@ -9,7 +9,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "lint": "eslint src",
-    "check:comments": "python scripts/check_comments.py"
+    "check:comments": "python scripts/check_comments.py",
+    "check:names": "python scripts/check_names.py",
+    "check": "npm run format:check && npm run lint && npm run check:comments && npm run check:names && cargo fmt --manifest-path src-tauri/Cargo.toml --check"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

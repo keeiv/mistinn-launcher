@@ -41,9 +41,20 @@ npm ci
 
 The first build downloads the jar to embed from the mod's latest release (`scripts/fetch-mod.ps1`) into `src-tauri/resources/mods`, which is not under version control.
 
+### Editor settings
+
+The repository carries its editor settings, so a fresh clone writes to the rules without any setup:
+
+- `.editorconfig`: spaces for indenting (four in Rust, two in the page and JSON), at most 140 columns, a final newline, no trailing whitespace.
+- `rust-toolchain.toml`: the first cargo command installs the rustfmt and Clippy CI uses.
+- `.vscode/`: opening the folder suggests the rust-analyzer, Tauri, Prettier, ESLint and EditorConfig extensions; saving formats with rustfmt or Prettier, and rust-analyzer marks problems with CI's strict Clippy.
+- `.gitattributes`: text is stored with LF and checked out the way each system likes; pictures, icons, fonts and the embedded mod are never treated as text.
+
+Rust's `rustfmt.toml` and the page's `.prettierrc.json` are this repository's formatting rules, so there is no separate `.clang-format`.
+
 ## Checks
 
-CI runs six groups of checks on every pull request, and all must pass before it merges. Run them locally before you commit:
+CI runs six groups of checks on every pull request, and all must pass before it merges. The quick ones (formatting, ESLint, comments, names) run with one command: `npm run check`. Run them all locally before you commit:
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
