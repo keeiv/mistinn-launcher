@@ -43,7 +43,7 @@ npm ci
 
 ## 檢查
 
-CI 在每個 Pull Request 跑四組檢查，全部通過才能合併。提交前請在本機跑一次：
+CI 在每個 Pull Request 跑六組檢查，全部通過才能合併。提交前請在本機跑一次：
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -59,6 +59,10 @@ npm run lint
 
 ```powershell
 npm run check:comments
+```
+
+```powershell
+python scripts/check_names.py
 ```
 
 ```powershell
@@ -85,6 +89,20 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D w
 - `main.js` 開頭說明這個檔案是什麼，每個頂層函式上方都有一行註解；`style.css` 開頭也有說明。
 - 行註解的 `//` 後面空一格；Rust 不用 `/* */`；註解裡不留 TODO、FIXME、XXX 或 HACK。
 
+### 名稱
+
+由 `scripts/check_names.py` 檢查。視窗（`src/*.js`）和 Rust 只靠名字對話，名字兩邊寫得不一樣時照樣編譯得過，要到玩家按下去才壞，所以：
+
+- 頁面呼叫的每個指令都是註冊在 `generate_handler!` 裡的 `#[tauri::command]`，註冊的每個指令也都有頁面在用。
+- 頁面送出的參數就是指令的參數（頁面用 camelCase、Rust 用 snake_case），指令需要的不能漏。
+- 頁面監聽的每個事件，Rust 都有發出；Rust 發出的每個事件，也都有頁面在聽。
+
+另外 `scripts/locked-names.json` 鎖住玩家安裝依賴的名字：`tauri.conf.json` 的 identifier 與產品名稱（identifier 一換，對 Windows 就是另一個程式）、指令與事件名稱，以及玩家資料夾 `.mistinn` 底下的資料夾與檔案（搬了就找不到每個玩家的帳號與安裝）。新增時，或確定要改時，執行 `python scripts/check_names.py --update`，把 `locked-names.json` 跟著提交，差異會清楚列出改了什麼。
+
+### 視窗開機
+
+CI 會在 Windows 上建置啟動器，用 `--selftest-window` 開出真正的視窗，等頁面讀完帳號與版本清單後回報；頁面出錯或三分鐘沒有回報就算失敗（`scripts/selftest-window.ps1`）。本機跑法：先 `.\build.ps1 build --no-bundle`，再執行 `.\scripts\selftest-window.ps1 -Exe <建出來的 mistinn-launcher.exe>`。
+
 ### 記憶體
 
 - `unsafe` 在整個程式碼裡是禁止的（`unsafe_code = "deny"`），只有呼叫 Windows API 的函式用 `#[allow(unsafe_code)]` 個別打開，目前只在 `auth.rs`（DPAPI）與 `hardware.rs`（DXGI）。在其他檔案出現 `unsafe`，CI 會失敗。
@@ -100,7 +118,7 @@ PR 說明應包含問題、變更後的行為與驗證結果（跑過哪些檢�
 
 ## 發布
 
-不需要手動發布。`Release` 工作流程每小時檢查一次《霧宿：追放》有沒有新的 Release，有的話就建置一個內嵌新模組的啟動器並發布，tag 為 `v<啟動器版本>-mod.<模組版本>`。啟動器本身的程式改了要出新版時，把 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 與 `package.json` 的版本號一起調高；合併後一小時內會自動發布，也可以到 Actions 手動執行 `Release`。
+不需要手動發布。`Release` 工作流程每小時檢查一次《霧宿：追放》有沒有新的 Release，有的話就建置一個內嵌新模組的啟動器並發布，tag 為 `v<啟動器版本>-mod.<模組版本>`。建置前會把上面六組檢查全部重跑一次；建置後，要發布的那個 exe 本身會再開一次視窗，內嵌的模組版本也必須和 tag 一致。任何一項沒過就不發布。啟動器本身的程式改了要出新版時，把 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 與 `package.json` 的版本號一起調高；合併後一小時內會自動發布，也可以到 Actions 手動執行 `Release`。
 
 ## 回報問題
 

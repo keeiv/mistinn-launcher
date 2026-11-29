@@ -1,15 +1,20 @@
 name: CI
 
-# Every push to main and every pull request runs four checks (see CONTRIBUTING.md):
+# Every push to main and every pull request runs six checks (see CONTRIBUTING.md); a release runs them all again
+# before it builds (release.yml calls this workflow):
 #   style    – Rust formatting (rustfmt), the window's script, styles and page (Prettier, ESLint)
 #   comments – module, item and function comments (scripts/check_comments.py)
+#   names    – the page and the Rust side agree on commands, arguments and events, and the app identifier,
+#              command and event names and players' data folders stay put (scripts/check_names.py)
 #   memory   – unsafe code only where allowed and each block justified (Clippy), and no known
 #              memory-safety or other advisories in the dependencies (RustSec)
 #   test     – strict Clippy over everything, then the unit tests
+#   window   – the launcher built and its real window opened, until its page says it has started
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -43,6 +48,17 @@ jobs:
           python-version: "3.12"
       - run: python scripts/check_comments.py
 
+  names:
+    name: Names
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python scripts/check_names.py
+
   memory:
     name: Memory safety
     runs-on: ubuntu-latest
@@ -60,7 +76,7 @@ jobs:
           # unsafe_code is denied crate-wide (Cargo.toml); list where it is allowed, so a reviewer sees any new place
           grep -rn "allow(unsafe_code)" src-tauri/src || true
           if grep -rnE "unsafe \{|unsafe fn|unsafe impl" src-tauri/src | grep -v "^src-tauri/src/\(auth\|hardware\)\.rs:"; then
-            echo "::error::unsafe code outside auth.rs and hardware.rs: it needs a review and a place in this list"
+            echo "::error::unsafe code outside auth.rs and hardware.rs (the lines above). Unsafe code goes through a review and onto the list in this check first, not after."
             exit 1
           fi
 
@@ -79,3 +95,25 @@ jobs:
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+  window:
+    name: Window boot
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install the Tauri CLI
+        run: npm ci
+      - name: Fetch the embedded mod
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./scripts/fetch-mod.ps1
+      - name: Build the launcher
+        run: npx tauri build --no-bundle
+      - name: Open the window and wait for its page
+        shell: pwsh
+        run: ./scripts/selftest-window.ps1

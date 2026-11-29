@@ -1,0 +1,24 @@
+{
+  "identifier": "life.shizune.mistinn.launcher",
+  "product_name": "霧宿啟動器",
+  "commands": [
+    "add_offline",
+    "check_invite",
+    "clear_skin",
+    "microsoft_finish",
+    "microsoft_start",
+    "open_instance",
+    "play",
+    "remove_account",
+    "selftest_report",
+    "set_skin",
+    "state",
+    "update_apply",
+    "update_check",
+    "update_info",
+    "update_open",
+    "versions"
+  ],
+  "events": ["game-log", "progress", "update-progress"],
+  "data_paths": [".mistinn", "accounts.dat", "assets", "instances", "launcher.json", "libraries", "runtimes", "versions"]
+}

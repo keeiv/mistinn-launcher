@@ -23,6 +23,7 @@ use auth::Account;
 use presets::Preset;
 use serde::Serialize;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
 
@@ -298,6 +299,28 @@ fn open_instance(version: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether this run is `--selftest-window`: the real window opens, and the run ends as soon as its page says how it went.
+static SELFTEST_WINDOW: AtomicBool = AtomicBool::new(false);
+
+/// How long `--selftest-window` waits for the page before calling the run a failure.
+const SELFTEST_WINDOW_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The page's word on how it started, under `--selftest-window` (in a normal run it is ignored): ready once
+/// everything it shows has been read in, or the error that stopped it. The run ends with that answer.
+#[tauri::command]
+fn selftest_report(app: tauri::AppHandle, ok: bool, detail: String) {
+    if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
+        return;
+    }
+    if ok {
+        println!("selftest-window: the window is up ({detail})");
+        app.exit(0);
+    } else {
+        eprintln!("selftest-window: the window failed: {detail}");
+        std::process::exit(1);
+    }
+}
+
 /// `--selftest-update`: the update without the window, for automated checks. Asks for a newer
 /// release, downloads and checks it, and swaps it in for this exe (without starting it), printing
 /// each step and the new build's SHA-256.
@@ -462,9 +485,22 @@ async fn install_update(app: &tauri::AppHandle, available: &update::Available) -
     Ok(())
 }
 
-/// Starts the window, or with `--selftest` installs and starts one game without it.
+/// Starts the window, or with `--selftest` installs and starts one game without it. `--selftest-window` opens the
+/// window as usual and ends the run once its page has started (exit 0) or failed (exit 1), or after two minutes of
+/// silence (exit 1): CI's check that the launcher actually opens.
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--selftest-window") {
+        SELFTEST_WINDOW.store(true, Ordering::Relaxed);
+        std::thread::spawn(|| {
+            std::thread::sleep(SELFTEST_WINDOW_WAIT);
+            eprintln!(
+                "selftest-window: the page never reported in after {} s",
+                SELFTEST_WINDOW_WAIT.as_secs()
+            );
+            std::process::exit(1);
+        });
+    }
     if args.get(1).map(String::as_str) == Some("--selftest") {
         if let Err(e) = selftest(&args) {
             eprintln!("selftest failed: {e:#}");
@@ -505,7 +541,8 @@ fn main() {
             update_check,
             update_info,
             update_open,
-            update_apply
+            update_apply,
+            selftest_report
         ])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
