@@ -132,6 +132,7 @@ def current() -> dict:
     }
 
 
+CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 TEXT = re.compile(r"\.(rs|js|mjs|css|html|json|toml|ya?ml|py|ps1|md|txt)$|(^|/)(\.gitignore|\.gitattributes|\.editorconfig|\.prettierignore)$")
 
 
@@ -160,6 +161,12 @@ def layout() -> list[str]:
         if text and not text.endswith("\n"):
             problems.append(f"{name}: no newline at the end of the file. Every other file here manages it.")
         lines = text.split("\n")
+        for number, line in enumerate(lines, 1):
+            bad = CONTROL.search(line)
+            if bad:
+                problems.append(f"{name}:{number}: an invisible control character ({bad.group(0)!r}) in the text. It "
+                                "usually means a backslash was eaten on the way in; it shows as a box or a question mark.")
+                break
         if not name.endswith(".md"):
             for number, line in enumerate(lines, 1):
                 if line != line.rstrip(" \t"):
