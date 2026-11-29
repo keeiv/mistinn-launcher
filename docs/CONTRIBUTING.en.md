@@ -43,13 +43,14 @@ The first build downloads the jar to embed from the mod's latest release (`scrip
 
 ## Checks
 
-CI runs four groups of checks on every pull request, and all must pass before it merges. Run them locally before you commit:
+CI runs six groups of checks on every pull request, and all must pass before it merges. Run them locally before you commit:
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 npm run format:check
 npm run lint
 npm run check:comments
+python scripts/check_names.py
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
 .\build.ps1 test
 ```
@@ -70,6 +71,16 @@ Checked by `scripts/check_comments.py` and Clippy's documentation lints:
 - `main.js` opens by saying what the file is, and every top-level function has a comment above it; `style.css` opens with one too.
 - A line comment has a space after `//`; Rust uses no `/* */`; no TODO, FIXME, XXX or HACK is left in a comment.
 
+### Names
+
+Checked by `scripts/check_names.py`. The window (`src/*.js`) and the Rust side only meet by name, and a name spelled two ways compiles on both sides and fails only when a player clicks. So every command the page invokes is a `#[tauri::command]` registered in `generate_handler!`, and every registered command is invoked; the arguments the page sends are the command's parameters (camelCase on the page, snake_case in Rust), none it needs left out; and every event the page listens for is emitted, every event emitted listened for.
+
+`scripts/locked-names.json` also holds what players' installs depend on: the identifier and product name in `tauri.conf.json` (a new identifier is a different app to Windows), the command and event names, and the folders and files in the players' data folder `.mistinn` (moving them loses every player's accounts and installs). To add a name, or when a change is truly meant, run `python scripts/check_names.py --update` and commit `locked-names.json` with it; the diff shows exactly what moved.
+
+### Window boot
+
+CI builds the launcher on Windows and opens its real window with `--selftest-window`, which waits for the page to read the accounts and the version list and report in; a page error, or three minutes of silence, fails it (`scripts/selftest-window.ps1`). Locally: `.\build.ps1 build --no-bundle`, then `.\scripts\selftest-window.ps1 -Exe <the built mistinn-launcher.exe>`.
+
 ### Memory
 
 - `unsafe` is denied across the code (`unsafe_code = "deny"`) and allowed one function at a time with `#[allow(unsafe_code)]`, only to call the Windows API: today in `auth.rs` (DPAPI) and `hardware.rs` (DXGI). `unsafe` in any other file fails CI.
@@ -85,7 +96,7 @@ A PR describes the problem, the new behaviour and how it was verified (checks ru
 
 ## Releases
 
-There is nothing to release by hand. The `Release` workflow checks every hour whether Mistinn: Exile has a new release, and if so builds and publishes a launcher with it built in, tagged `v<launcher>-mod.<mod>`. When the launcher's own code changes and needs a new version, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; after the merge it is published within the hour, or run `Release` by hand from Actions.
+There is nothing to release by hand. The `Release` workflow checks every hour whether Mistinn: Exile has a new release, and if so builds and publishes a launcher with it built in, tagged `v<launcher>-mod.<mod>`. Before building, all six groups of checks run again; after building, the very exe being released opens its window once, and the mod built into it must be the one the tag names. If anything fails, nothing is published. When the launcher's own code changes and needs a new version, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; after the merge it is published within the hour, or run `Release` by hand from Actions.
 
 ## Reporting problems
 

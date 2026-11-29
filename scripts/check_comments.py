@@ -41,9 +41,10 @@ def common(path: Path, lines: list[str], problems: list[str]) -> None:
         if comment is not None:
             body = comment.lstrip("/!")
             if body and not body.startswith(" "):
-                problems.append(f"{path}:{number}: a line comment has a space after its slashes")
+                problems.append(f"{path}:{number}: a line comment with no space after its slashes. Give it one: // like this.")
         if (comment is not None or "/*" in line or line.lstrip().startswith("*")) and LEFTOVER.search(line):
-            problems.append(f"{path}:{number}: no TODO, FIXME, XXX or HACK left in a comment")
+            problems.append(f"{path}:{number}: a TODO, FIXME, XXX or HACK left in a comment. Comments like this tend to outlive "
+                            "their authors. Do it now, or open an issue where someone will actually see it.")
 
 
 def documented(lines: list[str], index: int, doc: str) -> bool:
@@ -64,7 +65,8 @@ def rust(path: Path, problems: list[str]) -> None:
     """Module comment, item docs and no block comments."""
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or not lines[0].startswith("//!"):
-        problems.append(f"{path}:1: a Rust file opens with a `//!` module comment")
+        problems.append(f"{path}:1: no `//!` module comment at the top. Say what this file is for; the next reader will "
+                        "not guess correctly.")
     in_tests = False
     for index, line in enumerate(lines):
         if line.startswith("#[cfg(test)]"):
@@ -72,10 +74,11 @@ def rust(path: Path, problems: list[str]) -> None:
         if in_tests:
             continue
         if "/*" in line and not line.lstrip().startswith("//"):
-            problems.append(f"{path}:{index + 1}: no block comments in Rust: use //, /// or //!")
+            problems.append(f"{path}:{index + 1}: a /* block comment. Here a comment is //, /// or //!, nothing in between.")
         if RUST_ITEM.match(line) or RUST_METHOD.match(line):
             if not documented(lines, index, "///"):
-                problems.append(f"{path}:{index + 1}: `{line.strip()[:60]}` needs a /// doc comment")
+                problems.append(f"{path}:{index + 1}: `{line.strip()[:60]}` has no /// doc comment. Say in a sentence what it "
+                                "does; the name is not doing it alone.")
     common(path, lines, problems)
 
 
@@ -83,12 +86,13 @@ def javascript(path: Path, problems: list[str]) -> None:
     """File comment and a comment above every top-level function."""
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or not (lines[0].startswith("//") or lines[0].startswith("/*")):
-        problems.append(f"{path}:1: the file opens with a comment saying what it is")
+        problems.append(f"{path}:1: the file does not open with a comment saying what it is. Every other file here manages it.")
     for index, line in enumerate(lines):
         if JS_FUNCTION.match(line):
             above = lines[index - 1].strip() if index else ""
             if not (above.startswith("//") or above.endswith("*/")):
-                problems.append(f"{path}:{index + 1}: `{line.strip()[:60]}` needs a comment above it")
+                problems.append(f"{path}:{index + 1}: `{line.strip()[:60]}` has no comment above it. A line on what it is for "
+                                "will do.")
     common(path, lines, problems)
 
 
@@ -96,7 +100,7 @@ def css(path: Path, problems: list[str]) -> None:
     """File comment."""
     lines = path.read_text(encoding="utf-8").splitlines()
     if not lines or not lines[0].startswith("/*"):
-        problems.append(f"{path}:1: the file opens with a comment saying what it is")
+        problems.append(f"{path}:1: the file does not open with a comment saying what it is. Every other file here manages it.")
     common(path, lines, problems)
 
 
@@ -112,8 +116,11 @@ def main() -> int:
         css(path, problems)
     for problem in problems:
         print(problem.replace(str(ROOT) + "\\", "").replace(str(ROOT) + "/", ""))
-    print(f"{len(problems)} comment style problem(s)")
-    return 1 if problems else 0
+    if not problems:
+        print("comments: ok")
+        return 0
+    print(f"\n{len(problems)} comment style problem{'' if len(problems) == 1 else 's'}, each with its place above.")
+    return 1
 
 
 if __name__ == "__main__":

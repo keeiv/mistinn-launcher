@@ -459,4 +459,16 @@ function mockInvoke(command) {
   return Promise.resolve(answers[command]);
 }
 
-main().catch((e) => showError(String(e)));
+// Under the launcher's --selftest-window the page reports how it started; in a normal run the report is ignored.
+function report(ok, detail) {
+  invoke("selftest_report", { ok, detail }).catch(() => {});
+}
+
+window.addEventListener("error", (e) => report(false, `${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) => report(false, String(e.reason)));
+main()
+  .then(() => report(true, `main page, ${accounts.length} account(s), ${$("version").options.length} version(s)`))
+  .catch((e) => {
+    showError(String(e));
+    report(false, String(e));
+  });
