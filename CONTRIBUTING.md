@@ -41,9 +41,20 @@ npm ci
 
 第一次建置會從模組最新的 Release 下載要內嵌的 JAR（`scripts/fetch-mod.ps1`），放在不進版本控制的 `src-tauri/resources/mods`。
 
+### 編輯器設定
+
+倉庫已附上編輯器設定，拉下來打開就照規範寫，不用自己調：
+
+- `.editorconfig`：一律用空白縮排（Rust 四格、頁面與 JSON 兩格），一行上限 140 欄，檔尾換行，去掉行尾空白。
+- `rust-toolchain.toml`：第一次執行 cargo 時會自動裝好 CI 用的 rustfmt 與 Clippy。
+- `.vscode/`：打開資料夾會建議安裝 rust-analyzer、Tauri、Prettier、ESLint 與 EditorConfig 擴充套件；存檔時自動用 rustfmt 或 Prettier 排版，rust-analyzer 直接以 CI 的嚴格 Clippy 標出問題。
+- `.gitattributes`：文字檔在倉庫裡一律存成 LF，取出時依各自的系統轉換；圖片、圖示、字型與內嵌的模組不會被當成文字處理。
+
+Rust 的 `rustfmt.toml` 與頁面的 `.prettierrc.json` 就是這個倉庫的排版規則，所以不另外放 `.clang-format`。
+
 ## 檢查
 
-CI 在每個 Pull Request 跑六組檢查，全部通過才能合併。提交前請在本機跑一次：
+CI 在每個 Pull Request 跑六組檢查，全部通過才能合併。快速的那幾項（排版、ESLint、註釋、名稱）一個指令就能跑完：`npm run check`。提交前請在本機跑一次全部：
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check

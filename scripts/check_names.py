@@ -1,5 +1,7 @@
 """Name check, run by CI (see CONTRIBUTING.md). Prints every problem and exits 1 if any.
 
+Every text file keeps .editorconfig (a newline at the end, no trailing spaces, spaces for indenting).
+
 The window (src/*.js) and the Rust side (src-tauri/src) only meet by name, and a name spelled two ways compiles fine
 on both sides and fails only when a player clicks. So:
   - every command the page invokes is a #[tauri::command] registered in generate_handler!, and every registered
@@ -130,10 +132,51 @@ def current() -> dict:
     }
 
 
+TEXT = re.compile(r"\.(rs|js|mjs|css|html|json|toml|ya?ml|py|ps1|md|txt)$|(^|/)(\.gitignore|\.gitattributes|\.editorconfig|\.prettierignore)$")
+
+
+def tracked() -> list[str]:
+    """The repository's files as git sees them (or every file under it, outside git)."""
+    import subprocess
+
+    try:
+        out = subprocess.run(["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        return [line for line in out.splitlines() if line]
+    except (OSError, subprocess.CalledProcessError):
+        return [p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and ".git" not in p.parts]
+
+
+def layout() -> list[str]:
+    """What .editorconfig asks of every text file, so CI and the editor agree: a newline at the end, no trailing
+    spaces (Markdown aside), and spaces, never tabs, for indenting. rustfmt and Prettier judge the rest."""
+    problems = []
+    for name in tracked():
+        if not TEXT.search(name):
+            continue
+        path = ROOT / name
+        if not path.exists():
+            continue
+        text = path.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n")
+        if text and not text.endswith("\n"):
+            problems.append(f"{name}: no newline at the end of the file. Every other file here manages it.")
+        lines = text.split("\n")
+        if not name.endswith(".md"):
+            for number, line in enumerate(lines, 1):
+                if line != line.rstrip(" \t"):
+                    problems.append(f"{name}:{number}: trailing whitespace. Nobody can see it, and it is still here.")
+                    break
+        for number, line in enumerate(lines, 1):
+            if line.startswith("\t"):
+                problems.append(f"{name}:{number}: indented with a tab. This repository indents with spaces; the editor "
+                                "would have done it, had it been asked (.editorconfig).")
+                break
+    return problems
+
+
 def consistency() -> list[str]:
     rust = rust_text()
     pages = page_text()
-    problems = []
+    problems = layout()
     defined = commands(rust)
     handler = registered(rust)
     for name in sorted(set(defined) - set(handler)):

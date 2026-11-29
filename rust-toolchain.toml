@@ -1,0 +1,5 @@
+# The Rust toolchain CI uses, with the two tools its checks run: cargo installs them on first use, so `npm run check`
+# and Clippy work on a fresh clone without setting anything up.
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]

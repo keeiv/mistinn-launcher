@@ -1,0 +1,39 @@
+# 霧宿啟動器 editor settings: open the repository in any editor that reads EditorConfig (VS Code with the EditorConfig
+# extension, IntelliJ/RustRover, Zed) and new code comes out the way CI checks it. The rules themselves live in
+# rustfmt.toml (Rust), .prettierrc.json (the window's page, script and styles) and scripts/check_*.py; this file only
+# keeps an editor from fighting them.
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+# Rust: four spaces, at most 140 columns (rustfmt.toml).
+[*.rs]
+indent_size = 4
+max_line_length = 140
+
+# The window and every JSON file: two spaces, at most 140 columns (.prettierrc.json).
+[*.{js,mjs,css,html,json}]
+indent_size = 2
+max_line_length = 140
+
+[*.{toml,yml,yaml}]
+indent_size = 2
+
+[*.{py,ps1}]
+indent_size = 4
+max_line_length = 140
+
+# Markdown: a line ending in two spaces is a line break there, so leave trailing spaces alone.
+[*.md]
+trim_trailing_whitespace = false
+
+# Pictures, icons and fonts are not text.
+[*.{png,ico,icns,ttf,woff,woff2}]
+charset = unset
+insert_final_newline = unset
+trim_trailing_whitespace = unset
+indent_style = unset

@@ -1,0 +1,17 @@
+# Text is stored with LF line endings and checked out the way the computer likes; the checks read either.
+* text=auto
+
+# Pictures, icons, fonts and the embedded mod are never touched as text.
+*.png   binary
+*.ico   binary
+*.icns  binary
+*.ttf   binary
+*.woff  binary
+*.woff2 binary
+*.jar   binary
+*.exe   binary
+
+# Written by tools: diffs of them are read, never merged by hand.
+package-lock.json           linguist-generated=true
+src-tauri/Cargo.lock        linguist-generated=true
+scripts/locked-names.json   linguist-generated=true
