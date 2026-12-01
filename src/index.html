@@ -1,159 +1,161 @@
 <!doctype html>
 <html lang="zh-Hant">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>霧宿啟動器</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <div class="scene" aria-hidden="true"></div>
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>霧宿啟動器</title>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body>
+		<div class="scene" aria-hidden="true"></div>
 
-    <header class="title">
-      <h1>霧宿：追放</h1>
-      <p>鏽錨站特派追獵者 · 世界邊緣禁區</p>
-    </header>
+		<header class="title">
+			<h1>霧宿：追放</h1>
+			<p>鏽錨站特派追獵者 · 世界邊緣禁區</p>
+		</header>
 
-    <aside id="news" class="news" hidden>
-      <div class="news-head">
-        <span class="label">霧宿：追放 更新內容</span>
-        <button id="news-toggle" class="link" type="button" aria-expanded="true">收起</button>
-      </div>
-      <div id="news-body" class="news-body">
-        <div id="news-tabs" class="news-tabs" role="tablist" aria-label="版本"></div>
-        <p id="news-meta" class="note"></p>
-        <div id="news-notes" class="news-notes"></div>
-        <button id="news-open" class="link" type="button">在 GitHub 看完整內容</button>
-      </div>
-    </aside>
+		<aside id="news" class="news" hidden>
+			<div class="news-head">
+				<span class="label">霧宿：追放 更新內容</span>
+				<button id="news-toggle" class="link" type="button" aria-expanded="true">收起</button>
+			</div>
+			<div id="news-body" class="news-body">
+				<div id="news-tabs" class="news-tabs" role="tablist" aria-label="版本"></div>
+				<p id="news-meta" class="note"></p>
+				<div id="news-notes" class="news-notes"></div>
+				<button id="news-open" class="link" type="button">在 GitHub 看完整內容</button>
+			</div>
+		</aside>
 
-    <main class="panel">
-      <section class="block">
-        <div class="label-row">
-          <label class="label" for="version">遊戲版本</label>
-          <span id="playtime" class="note"></span>
-        </div>
-        <select id="version"></select>
-        <p id="version-note" class="note warn" hidden>此版本沒有支援《霧宿：追放》。會以一般模式遊玩，並加入小地圖、世界地圖等模組。</p>
-      </section>
+		<main class="panel">
+			<section class="block">
+				<div class="label-row">
+					<label class="label" for="version">遊戲版本</label>
+					<span id="playtime" class="note"></span>
+				</div>
+				<select id="version"></select>
+				<p id="version-note" class="note warn" hidden>
+					此版本沒有支援《霧宿：追放》。會以一般模式遊玩，並加入小地圖、世界地圖等模組。
+				</p>
+			</section>
 
-      <section class="block">
-        <span class="label">遊玩模式</span>
-        <div id="presets" class="presets" role="radiogroup" aria-label="遊玩模式"></div>
-      </section>
+			<section class="block">
+				<span class="label">遊玩模式</span>
+				<div id="presets" class="presets" role="radiogroup" aria-label="遊玩模式"></div>
+			</section>
 
-      <section class="block">
-        <span class="label">帳號</span>
-        <div id="accounts" class="accounts"></div>
-        <div class="row">
-          <button id="ms-login" class="btn small">微軟帳號登入</button>
-          <span id="ms-note" class="note" hidden>微軟登入尚未開放：啟動器的應用程式正在等待微軟核准。</span>
-        </div>
-        <div id="skin-panel" class="skin-panel" hidden>
-          <canvas id="skin-face" class="skin-face" width="8" height="8" aria-hidden="true"></canvas>
-          <div class="skin-controls">
-            <p class="note" id="skin-title"></p>
-            <div class="row" role="radiogroup" aria-label="手臂">
-              <label><input type="radio" name="arms" value="wide" checked /> 粗手臂</label>
-              <label><input type="radio" name="arms" value="slim" /> 細手臂</label>
-            </div>
-            <div class="row">
-              <button id="skin-pick" class="btn small" type="button">選擇皮膚圖片…</button>
-              <button id="skin-clear" class="btn small" type="button">恢復預設</button>
-            </div>
-            <p class="note">64×64 或 64×32 的 PNG。離線遊玩時套用，所有版本都適用。</p>
-          </div>
-          <input id="skin-file" type="file" accept="image/png" hidden />
-        </div>
-        <form id="offline-form" class="row">
-          <input id="offline-name" maxlength="16" placeholder="角色名稱" aria-label="離線角色名稱" />
-          <button class="btn small" type="submit">加入離線帳號</button>
-        </form>
-        <div id="ms-code" class="code" hidden>
-          <p>在瀏覽器開啟 <b id="ms-url"></b>，輸入代碼：</p>
-          <p class="big-code" id="ms-user-code"></p>
-          <p class="note">登入完成後會自動回到這裡。</p>
-        </div>
-      </section>
+			<section class="block">
+				<span class="label">帳號</span>
+				<div id="accounts" class="accounts"></div>
+				<div class="row">
+					<button id="ms-login" class="btn small">微軟帳號登入</button>
+					<span id="ms-note" class="note" hidden>微軟登入尚未開放：啟動器的應用程式正在等待微軟核准。</span>
+				</div>
+				<div id="skin-panel" class="skin-panel" hidden>
+					<canvas id="skin-face" class="skin-face" width="8" height="8" aria-hidden="true"></canvas>
+					<div class="skin-controls">
+						<p class="note" id="skin-title"></p>
+						<div class="row" role="radiogroup" aria-label="手臂">
+							<label><input type="radio" name="arms" value="wide" checked /> 粗手臂</label>
+							<label><input type="radio" name="arms" value="slim" /> 細手臂</label>
+						</div>
+						<div class="row">
+							<button id="skin-pick" class="btn small" type="button">選擇皮膚圖片…</button>
+							<button id="skin-clear" class="btn small" type="button">恢復預設</button>
+						</div>
+						<p class="note">64×64 或 64×32 的 PNG。離線遊玩時套用，所有版本都適用。</p>
+					</div>
+					<input id="skin-file" type="file" accept="image/png" hidden />
+				</div>
+				<form id="offline-form" class="row">
+					<input id="offline-name" maxlength="16" placeholder="角色名稱" aria-label="離線角色名稱" />
+					<button class="btn small" type="submit">加入離線帳號</button>
+				</form>
+				<div id="ms-code" class="code" hidden>
+					<p>在瀏覽器開啟 <b id="ms-url"></b>，輸入代碼：</p>
+					<p class="big-code" id="ms-user-code"></p>
+					<p class="note">登入完成後會自動回到這裡。</p>
+				</div>
+			</section>
 
-      <section class="block go">
-        <button id="play" class="btn play">出發</button>
-        <details id="join" class="join">
-          <summary>加入好友</summary>
-          <div class="row">
-            <input id="invite" placeholder="貼上邀請碼（MIST-…）" aria-label="邀請碼" spellcheck="false" autocomplete="off" />
-            <button id="join-go" class="btn small" type="button" disabled>加入</button>
-          </div>
-          <p id="invite-note" class="note">房主在遊戲裡按 Esc → 世界與連機 → 開放房間，會拿到一串邀請碼。</p>
-        </details>
-        <div id="progress" class="progress" hidden>
-          <div class="bar"><div id="bar-fill" class="fill"></div></div>
-          <p id="progress-text" class="note"></p>
-        </div>
-        <p id="error" class="note error" hidden></p>
-        <div id="crash" class="crash" role="alert" hidden>
-          <p class="crash-title">遊戲不正常結束了</p>
-          <p id="crash-detail" class="note"></p>
-          <pre id="crash-tail" class="crash-tail"></pre>
-          <div class="row">
-            <button id="crash-open" class="btn small" type="button">開啟當機報告</button>
-            <button id="crash-export" class="btn small" type="button">匯出問題回報</button>
-            <button id="crash-close" class="link" type="button">關閉</button>
-          </div>
-          <p class="note">回報問題時附上匯出的 zip。裡面不含帳號權杖，使用者資料夾的名稱也已遮掉。</p>
-        </div>
-      </section>
-    </main>
+			<section class="block go">
+				<button id="play" class="btn play">出發</button>
+				<details id="join" class="join">
+					<summary>加入好友</summary>
+					<div class="row">
+						<input id="invite" placeholder="貼上邀請碼（MIST-…）" aria-label="邀請碼" spellcheck="false" autocomplete="off" />
+						<button id="join-go" class="btn small" type="button" disabled>加入</button>
+					</div>
+					<p id="invite-note" class="note">房主在遊戲裡按 Esc → 世界與連機 → 開放房間，會拿到一串邀請碼。</p>
+				</details>
+				<div id="progress" class="progress" hidden>
+					<div class="bar"><div id="bar-fill" class="fill"></div></div>
+					<p id="progress-text" class="note"></p>
+				</div>
+				<p id="error" class="note error" hidden></p>
+				<div id="crash" class="crash" role="alert" hidden>
+					<p class="crash-title">遊戲不正常結束了</p>
+					<p id="crash-detail" class="note"></p>
+					<pre id="crash-tail" class="crash-tail"></pre>
+					<div class="row">
+						<button id="crash-open" class="btn small" type="button">開啟當機報告</button>
+						<button id="crash-export" class="btn small" type="button">匯出問題回報</button>
+						<button id="crash-close" class="link" type="button">關閉</button>
+					</div>
+					<p class="note">回報問題時附上匯出的 zip。裡面不含帳號權杖，使用者資料夾的名稱也已遮掉。</p>
+				</div>
+			</section>
+		</main>
 
-    <footer class="footer">
-      <span id="hardware"></span>
-      <span class="links">
-        <button id="open-folder" class="link">開啟遊戲資料夾</button>
-        <button id="toggle-advanced" class="link">進階設定與備份</button>
-        <button id="toggle-log" class="link">遊戲紀錄</button>
-        <button id="export-report" class="link">匯出問題回報</button>
-        <button id="update" class="link update-mark" hidden><span class="dot" aria-hidden="true"></span>有新版本</button>
-        <span id="launcher-version"></span>
-      </span>
-    </footer>
+		<footer class="footer">
+			<span id="hardware"></span>
+			<span class="links">
+				<button id="open-folder" class="link">開啟遊戲資料夾</button>
+				<button id="toggle-advanced" class="link">進階設定與備份</button>
+				<button id="toggle-log" class="link">遊戲紀錄</button>
+				<button id="export-report" class="link">匯出問題回報</button>
+				<button id="update" class="link update-mark" hidden><span class="dot" aria-hidden="true"></span>有新版本</button>
+				<span id="launcher-version"></span>
+			</span>
+		</footer>
 
-    <pre id="log" class="log" hidden></pre>
+		<pre id="log" class="log" hidden></pre>
 
-    <section id="advanced" class="sheet" aria-label="進階設定與存檔備份" hidden>
-      <div class="sheet-head">
-        <span class="label">進階設定</span>
-        <button id="advanced-close" class="link" type="button">關閉</button>
-      </div>
-      <div class="sheet-columns">
-        <div class="fields">
-          <label class="field">
-            <span>記憶體（MB）</span>
-            <input id="adv-memory" type="number" step="256" inputmode="numeric" placeholder="依遊玩模式" />
-          </label>
-          <p id="adv-memory-note" class="note"></p>
-          <label class="field">
-            <span>額外的 Java 參數</span>
-            <input id="adv-args" spellcheck="false" autocomplete="off" placeholder="例如 -XX:+UseZGC" />
-          </label>
-          <label class="field">
-            <span>自己的 Java</span>
-            <input id="adv-java" spellcheck="false" autocomplete="off" placeholder="留空：使用啟動器安裝的 Java" />
-          </label>
-          <p class="note">貼上 java.exe 或 javaw.exe 的完整路徑。版本不對時遊戲會開不起來。</p>
-          <label class="check"><input id="adv-backups" type="checkbox" /> 每次出發前備份這個版本的世界（保留最近 5 份）</label>
-          <div class="row">
-            <button id="adv-save" class="btn small" type="button">儲存設定</button>
-            <button id="adv-reset" class="btn small" type="button">恢復預設</button>
-          </div>
-          <p id="adv-note" class="note" role="status"></p>
-        </div>
-        <div class="backup-list">
-          <span id="backups-title" class="label">存檔備份</span>
-          <div id="backups" class="backups"></div>
-        </div>
-      </div>
-    </section>
+		<section id="advanced" class="sheet" aria-label="進階設定與存檔備份" hidden>
+			<div class="sheet-head">
+				<span class="label">進階設定</span>
+				<button id="advanced-close" class="link" type="button">關閉</button>
+			</div>
+			<div class="sheet-columns">
+				<div class="fields">
+					<label class="field">
+						<span>記憶體（MB）</span>
+						<input id="adv-memory" type="number" step="256" inputmode="numeric" placeholder="依遊玩模式" />
+					</label>
+					<p id="adv-memory-note" class="note"></p>
+					<label class="field">
+						<span>額外的 Java 參數</span>
+						<input id="adv-args" spellcheck="false" autocomplete="off" placeholder="例如 -XX:+UseZGC" />
+					</label>
+					<label class="field">
+						<span>自己的 Java</span>
+						<input id="adv-java" spellcheck="false" autocomplete="off" placeholder="留空：使用啟動器安裝的 Java" />
+					</label>
+					<p class="note">貼上 java.exe 或 javaw.exe 的完整路徑。版本不對時遊戲會開不起來。</p>
+					<label class="check"><input id="adv-backups" type="checkbox" /> 每次出發前備份這個版本的世界（保留最近 5 份）</label>
+					<div class="row">
+						<button id="adv-save" class="btn small" type="button">儲存設定</button>
+						<button id="adv-reset" class="btn small" type="button">恢復預設</button>
+					</div>
+					<p id="adv-note" class="note" role="status"></p>
+				</div>
+				<div class="backup-list">
+					<span id="backups-title" class="label">存檔備份</span>
+					<div id="backups" class="backups"></div>
+				</div>
+			</div>
+		</section>
 
-    <script type="module" src="main.js"></script>
-  </body>
+		<script type="module" src="main.js"></script>
+	</body>
 </html>

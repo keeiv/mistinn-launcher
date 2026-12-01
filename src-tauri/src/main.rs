@@ -37,17 +37,17 @@ use tauri::{Emitter, Manager};
 /// What the window's commands share: the hardware found at start, the accounts, and whether a
 /// launch is under way.
 struct AppState {
-    hardware: hardware::Hardware,
-    accounts: Mutex<Vec<Account>>,
-    launching: Mutex<bool>,
-    /// The newer launcher found at start, if any.
-    update: Mutex<Option<update::Available>>,
-    /// The last game's output, its newest lines, for a problem report.
-    output: Mutex<VecDeque<String>>,
-    /// How the last game ended, for a problem report.
-    last_exit: Mutex<Option<String>>,
-    /// The crash report the last game left, if it crashed.
-    last_crash: Mutex<Option<PathBuf>>,
+	hardware: hardware::Hardware,
+	accounts: Mutex<Vec<Account>>,
+	launching: Mutex<bool>,
+	/// The newer launcher found at start, if any.
+	update: Mutex<Option<update::Available>>,
+	/// The last game's output, its newest lines, for a problem report.
+	output: Mutex<VecDeque<String>>,
+	/// How the last game ended, for a problem report.
+	last_exit: Mutex<Option<String>>,
+	/// The crash report the last game left, if it crashed.
+	last_crash: Mutex<Option<PathBuf>>,
 }
 
 /// How many lines of the last game's output are kept for a problem report.
@@ -56,170 +56,170 @@ const OUTPUT_LINES: usize = 4000;
 /// An account as the window shows it, without its tokens.
 #[derive(Serialize)]
 struct AccountView {
-    name: String,
-    kind: &'static str,
-    /// An offline account's own skin, as a PNG data URL for the preview; none for the default.
-    skin: Option<String>,
-    slim_arms: bool,
+	name: String,
+	kind: &'static str,
+	/// An offline account's own skin, as a PNG data URL for the preview; none for the default.
+	skin: Option<String>,
+	slim_arms: bool,
 }
 
 /// Everything the window needs when it opens.
 #[derive(Serialize)]
 struct StateView {
-    hardware: hardware::Hardware,
-    recommended: Preset,
-    presets: Vec<presets::Settings>,
-    accounts: Vec<AccountView>,
-    microsoft_ready: bool,
-    mistinn_version: &'static str,
-    launcher_version: &'static str,
-    /// The 霧宿 mod version built into this launcher.
-    mod_version: &'static str,
-    advanced: Advanced,
-    /// The most memory the advanced settings accept on this computer.
-    max_memory_mb: u64,
+	hardware: hardware::Hardware,
+	recommended: Preset,
+	presets: Vec<presets::Settings>,
+	accounts: Vec<AccountView>,
+	microsoft_ready: bool,
+	mistinn_version: &'static str,
+	launcher_version: &'static str,
+	/// The 霧宿 mod version built into this launcher.
+	mod_version: &'static str,
+	advanced: Advanced,
+	/// The most memory the advanced settings accept on this computer.
+	max_memory_mb: u64,
 }
 
 /// The accounts as the window shows them.
 fn account_views(accounts: &[Account]) -> Vec<AccountView> {
-    accounts
-        .iter()
-        .map(|a| {
-            let skin = match a {
-                Account::Offline { uuid, .. } => skin::load(uuid),
-                Account::Microsoft { .. } => None,
-            };
-            AccountView {
-                name: a.name().to_string(),
-                kind: match a {
-                    Account::Microsoft { .. } => "microsoft",
-                    Account::Offline { .. } => "offline",
-                },
-                slim_arms: skin.as_ref().is_some_and(|s| s.slim_arms),
-                skin: skin.map(|s| {
-                    use base64::Engine;
-                    format!(
-                        "data:image/png;base64,{}",
-                        base64::engine::general_purpose::STANDARD.encode(if s.slim_arms { &s.slim } else { &s.wide })
-                    )
-                }),
-            }
-        })
-        .collect()
+	accounts
+		.iter()
+		.map(|a| {
+			let skin = match a {
+				Account::Offline { uuid, .. } => skin::load(uuid),
+				Account::Microsoft { .. } => None,
+			};
+			AccountView {
+				name: a.name().to_string(),
+				kind: match a {
+					Account::Microsoft { .. } => "microsoft",
+					Account::Offline { .. } => "offline",
+				},
+				slim_arms: skin.as_ref().is_some_and(|s| s.slim_arms),
+				skin: skin.map(|s| {
+					use base64::Engine;
+					format!(
+						"data:image/png;base64,{}",
+						base64::engine::general_purpose::STANDARD.encode(if s.slim_arms { &s.slim } else { &s.wide })
+					)
+				}),
+			}
+		})
+		.collect()
 }
 
 /// Sets an offline account's skin: the wide-armed and slim-armed versions (64x64 PNGs, made in
 /// the window from the player's image) and which arms it was drawn for.
 #[tauri::command]
 fn set_skin(
-    app: tauri::State<'_, AppState>,
-    index: usize,
-    wide: Vec<u8>,
-    slim: Vec<u8>,
-    slim_arms: bool,
+	app: tauri::State<'_, AppState>,
+	index: usize,
+	wide: Vec<u8>,
+	slim: Vec<u8>,
+	slim_arms: bool,
 ) -> Result<Vec<AccountView>, String> {
-    let accounts = app.accounts.lock().unwrap();
-    match accounts.get(index) {
-        Some(Account::Offline { uuid, .. }) => skin::save(uuid, &skin::Skin { wide, slim, slim_arms }).map_err(|e| format!("{e:#}"))?,
-        _ => return Err("only an offline account takes a skin from here".into()),
-    }
-    Ok(account_views(&accounts))
+	let accounts = app.accounts.lock().unwrap();
+	match accounts.get(index) {
+		Some(Account::Offline { uuid, .. }) => skin::save(uuid, &skin::Skin { wide, slim, slim_arms }).map_err(|e| format!("{e:#}"))?,
+		_ => return Err("only an offline account takes a skin from here".into()),
+	}
+	Ok(account_views(&accounts))
 }
 
 /// Goes back to the default skin.
 #[tauri::command]
 fn clear_skin(app: tauri::State<'_, AppState>, index: usize) -> Result<Vec<AccountView>, String> {
-    let accounts = app.accounts.lock().unwrap();
-    if let Some(Account::Offline { uuid, .. }) = accounts.get(index) {
-        skin::remove(uuid).map_err(|e| format!("{e:#}"))?;
-    }
-    Ok(account_views(&accounts))
+	let accounts = app.accounts.lock().unwrap();
+	if let Some(Account::Offline { uuid, .. }) = accounts.get(index) {
+		skin::remove(uuid).map_err(|e| format!("{e:#}"))?;
+	}
+	Ok(account_views(&accounts))
 }
 
 /// Everything the window needs when it opens: hardware, the three ways to play, accounts and
 /// versions.
 #[tauri::command]
 fn state(app: tauri::State<'_, AppState>) -> StateView {
-    let config = auth::config();
-    let hw = app.hardware.clone();
-    StateView {
-        recommended: presets::recommended(&hw),
-        presets: [Preset::Smooth, Preset::Normal, Preset::Ultra]
-            .iter()
-            .map(|p| presets::settings(*p, &hw))
-            .collect(),
-        hardware: hw,
-        accounts: account_views(&app.accounts.lock().unwrap()),
-        microsoft_ready: !config.msa_client_id.trim().is_empty(),
-        mistinn_version: launch::MISTINN_VERSION,
-        launcher_version: env!("CARGO_PKG_VERSION"),
-        mod_version: MOD_VERSION,
-        advanced: settings::load(),
-        max_memory_mb: settings::max_memory_mb(app.hardware.ram_mb),
-    }
+	let config = auth::config();
+	let hw = app.hardware.clone();
+	StateView {
+		recommended: presets::recommended(&hw),
+		presets: [Preset::Smooth, Preset::Normal, Preset::Ultra]
+			.iter()
+			.map(|p| presets::settings(*p, &hw))
+			.collect(),
+		hardware: hw,
+		accounts: account_views(&app.accounts.lock().unwrap()),
+		microsoft_ready: !config.msa_client_id.trim().is_empty(),
+		mistinn_version: launch::MISTINN_VERSION,
+		launcher_version: env!("CARGO_PKG_VERSION"),
+		mod_version: MOD_VERSION,
+		advanced: settings::load(),
+		max_memory_mb: settings::max_memory_mb(app.hardware.ram_mb),
+	}
 }
 
 /// Checks and saves the advanced settings, and returns them as saved.
 #[tauri::command]
 fn save_advanced(app: tauri::State<'_, AppState>, advanced: Advanced) -> Result<Advanced, String> {
-    let advanced = settings::validate(advanced, app.hardware.ram_mb)?;
-    settings::save(&advanced).map_err(|e| format!("{e:#}"))?;
-    Ok(advanced)
+	let advanced = settings::validate(advanced, app.hardware.ram_mb)?;
+	settings::save(&advanced).map_err(|e| format!("{e:#}"))?;
+	Ok(advanced)
 }
 
 /// Release versions, newest first, for the version picker.
 #[tauri::command]
 async fn versions() -> Result<Vec<String>, String> {
-    let list = mojang::manifest().await.map_err(|e| format!("{e:#}"))?;
-    Ok(list.into_iter().filter(|v| v.kind == "release").map(|v| v.id).collect())
+	let list = mojang::manifest().await.map_err(|e| format!("{e:#}"))?;
+	Ok(list.into_iter().filter(|v| v.kind == "release").map(|v| v.id).collect())
 }
 
 /// Adds an offline account (or moves it to the top) and saves the list.
 #[tauri::command]
 fn add_offline(app: tauri::State<'_, AppState>, name: String) -> Result<Vec<AccountView>, String> {
-    let account = auth::offline(&name).map_err(|e| format!("{e:#}"))?;
-    let mut accounts = app.accounts.lock().unwrap();
-    accounts.retain(|a| a.name() != account.name());
-    accounts.insert(0, account);
-    auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
-    Ok(account_views(&accounts))
+	let account = auth::offline(&name).map_err(|e| format!("{e:#}"))?;
+	let mut accounts = app.accounts.lock().unwrap();
+	accounts.retain(|a| a.name() != account.name());
+	accounts.insert(0, account);
+	auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
+	Ok(account_views(&accounts))
 }
 
 /// Removes an account, and an offline account's skin with it.
 #[tauri::command]
 fn remove_account(app: tauri::State<'_, AppState>, index: usize) -> Result<Vec<AccountView>, String> {
-    let mut accounts = app.accounts.lock().unwrap();
-    if index < accounts.len() {
-        if let Account::Offline { uuid, .. } = accounts.remove(index) {
-            let _ = skin::remove(&uuid);
-        }
-        auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
-    }
-    Ok(account_views(&accounts))
+	let mut accounts = app.accounts.lock().unwrap();
+	if index < accounts.len() {
+		if let Account::Offline { uuid, .. } = accounts.remove(index) {
+			let _ = skin::remove(&uuid);
+		}
+		auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
+	}
+	Ok(account_views(&accounts))
 }
 
 /// Starts a Microsoft sign-in and returns the code the player enters.
 #[tauri::command]
 async fn microsoft_start() -> Result<auth::DeviceCode, String> {
-    auth::start_device_code().await.map_err(|e| format!("{e:#}"))
+	auth::start_device_code().await.map_err(|e| format!("{e:#}"))
 }
 
 /// Finishes a Microsoft sign-in, saves the account and returns the list.
 #[tauri::command]
 async fn microsoft_finish(app: tauri::AppHandle, code: auth::DeviceCode) -> Result<Vec<AccountView>, String> {
-    let account = auth::finish_device_code(&code).await.map_err(|e| format!("{e:#}"))?;
-    let state = app.state::<AppState>();
-    let mut accounts = state.accounts.lock().unwrap();
-    accounts.retain(|a| a.name() != account.name());
-    accounts.insert(0, account);
-    auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
-    Ok(account_views(&accounts))
+	let account = auth::finish_device_code(&code).await.map_err(|e| format!("{e:#}"))?;
+	let state = app.state::<AppState>();
+	let mut accounts = state.accounts.lock().unwrap();
+	accounts.retain(|a| a.name() != account.name());
+	accounts.insert(0, account);
+	auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
+	Ok(account_views(&accounts))
 }
 
 /// Writes out the mod built into the launcher and returns where it is.
 fn bundled_mods() -> Result<Vec<PathBuf>, String> {
-    let jar = bundled::extract(&paths::root().join("bundled")).map_err(|e| format!("cannot unpack the 霧宿 mod: {e:#}"))?;
-    Ok(vec![jar])
+	let jar = bundled::extract(&paths::root().join("bundled")).map_err(|e| format!("cannot unpack the 霧宿 mod: {e:#}"))?;
+	Ok(vec![jar])
 }
 
 /// The 霧宿 mod version built into this launcher.
@@ -228,275 +228,275 @@ const MOD_VERSION: &str = env!("MISTINN_MOD_VERSION");
 /// What the window shows about a pasted invite.
 #[derive(Serialize)]
 struct InviteView {
-    address: String,
-    relay: bool,
-    version: String,
-    ours: String,
+	address: String,
+	relay: bool,
+	version: String,
+	ours: String,
 }
 
 /// Reads an invite for the window: where the room is and whether this launcher's mod matches.
 #[tauri::command]
 fn check_invite(code: String) -> Result<InviteView, String> {
-    let invite = invite::parse(&code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
-    Ok(InviteView {
-        address: invite.address(),
-        relay: invite.relay(),
-        version: invite.version.clone(),
-        ours: MOD_VERSION.to_string(),
-    })
+	let invite = invite::parse(&code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
+	Ok(InviteView {
+		address: invite.address(),
+		relay: invite.relay(),
+		version: invite.version.clone(),
+		ours: MOD_VERSION.to_string(),
+	})
 }
 
 /// How a game ended, as the window shows it.
 #[derive(Serialize)]
 struct PlayOutcome {
-    /// Whether it went wrong: the game did not close normally, or left a crash report.
-    crashed: bool,
-    code: Option<i32>,
-    /// The file name of the crash report it left, if any.
-    crash_report: Option<String>,
-    /// How long it ran, in seconds.
-    seconds: u64,
-    /// The last lines it printed, to show with a crash.
-    tail: Vec<String>,
+	/// Whether it went wrong: the game did not close normally, or left a crash report.
+	crashed: bool,
+	code: Option<i32>,
+	/// The file name of the crash report it left, if any.
+	crash_report: Option<String>,
+	/// How long it ran, in seconds.
+	seconds: u64,
+	/// The last lines it printed, to show with a crash.
+	tail: Vec<String>,
 }
 
 /// Prepares and starts the game and waits for it to close; only one launch at a time. With an
 /// invite, the 霧宿 version starts and goes straight into the friend's room.
 #[tauri::command]
 async fn play(
-    app: tauri::AppHandle,
-    version: String,
-    preset: Preset,
-    account: usize,
-    invite: Option<String>,
+	app: tauri::AppHandle,
+	version: String,
+	preset: Preset,
+	account: usize,
+	invite: Option<String>,
 ) -> Result<PlayOutcome, String> {
-    let invite = match invite.as_deref() {
-        Some(code) => {
-            let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
-            if found.version != MOD_VERSION {
-                return Err(format!(
-                    "房主用的是霧宿 {}，這個啟動器內建的是 {MOD_VERSION}。兩邊要同一個版本才能一起玩。",
-                    found.version
-                ));
-            }
-            Some(found)
-        }
-        None => None,
-    };
-    let version = if invite.is_some() {
-        launch::MISTINN_VERSION.to_string()
-    } else {
-        version
-    };
-    let state = app.state::<AppState>();
-    {
-        let mut busy = state.launching.lock().unwrap();
-        if *busy {
-            return Err("the game is already starting".into());
-        }
-        *busy = true;
-    }
-    state.output.lock().unwrap().clear();
-    *state.last_crash.lock().unwrap() = None;
-    let result = async {
-        let mut chosen = state
-            .accounts
-            .lock()
-            .unwrap()
-            .get(account)
-            .cloned()
-            .ok_or("choose an account first")?;
-        if matches!(chosen, Account::Microsoft { .. }) {
-            chosen = auth::refresh(&chosen).await.map_err(|e| format!("{e:#}"))?;
-            let mut accounts = state.accounts.lock().unwrap();
-            if let Some(slot) = accounts.get_mut(account) {
-                *slot = chosen.clone();
-            }
-            let _ = auth::save(&accounts);
-        }
-        let request = launch::Request {
-            version,
-            preset,
-            account: chosen,
-            bundled: bundled_mods()?,
-            invite,
-            advanced: settings::load(),
-        };
-        let progress_app = app.clone();
-        let log_app = app.clone();
-        let outcome = launch::run(
-            request,
-            &state.hardware,
-            move |p| {
-                let _ = progress_app.emit("progress", p);
-            },
-            move |line: String| {
-                {
-                    let state = log_app.state::<AppState>();
-                    let mut output = state.output.lock().unwrap();
-                    if output.len() >= OUTPUT_LINES {
-                        output.pop_front();
-                    }
-                    output.push_back(line.clone());
-                }
-                let _ = log_app.emit("game-log", line);
-            },
-        )
-        .await
-        .map_err(|e| format!("{e:#}"))?;
-        let crashed = !outcome.success || outcome.crash_report.is_some();
-        *state.last_exit.lock().unwrap() = Some(format!(
-            "exit code {:?} after {} s{}",
-            outcome.code,
-            outcome.seconds,
-            if crashed { ", crashed" } else { "" }
-        ));
-        state.last_crash.lock().unwrap().clone_from(&outcome.crash_report);
-        let output = state.output.lock().unwrap();
-        Ok(PlayOutcome {
-            crashed,
-            code: outcome.code,
-            crash_report: outcome
-                .crash_report
-                .as_ref()
-                .and_then(|p| p.file_name())
-                .map(|n| n.to_string_lossy().into_owned()),
-            seconds: outcome.seconds,
-            tail: if crashed {
-                output.iter().skip(output.len().saturating_sub(12)).cloned().collect()
-            } else {
-                vec![]
-            },
-        })
-    }
-    .await;
-    *state.launching.lock().unwrap() = false;
-    result
+	let invite = match invite.as_deref() {
+		Some(code) => {
+			let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
+			if found.version != MOD_VERSION {
+				return Err(format!(
+					"房主用的是霧宿 {}，這個啟動器內建的是 {MOD_VERSION}。兩邊要同一個版本才能一起玩。",
+					found.version
+				));
+			}
+			Some(found)
+		}
+		None => None,
+	};
+	let version = if invite.is_some() {
+		launch::MISTINN_VERSION.to_string()
+	} else {
+		version
+	};
+	let state = app.state::<AppState>();
+	{
+		let mut busy = state.launching.lock().unwrap();
+		if *busy {
+			return Err("the game is already starting".into());
+		}
+		*busy = true;
+	}
+	state.output.lock().unwrap().clear();
+	*state.last_crash.lock().unwrap() = None;
+	let result = async {
+		let mut chosen = state
+			.accounts
+			.lock()
+			.unwrap()
+			.get(account)
+			.cloned()
+			.ok_or("choose an account first")?;
+		if matches!(chosen, Account::Microsoft { .. }) {
+			chosen = auth::refresh(&chosen).await.map_err(|e| format!("{e:#}"))?;
+			let mut accounts = state.accounts.lock().unwrap();
+			if let Some(slot) = accounts.get_mut(account) {
+				*slot = chosen.clone();
+			}
+			let _ = auth::save(&accounts);
+		}
+		let request = launch::Request {
+			version,
+			preset,
+			account: chosen,
+			bundled: bundled_mods()?,
+			invite,
+			advanced: settings::load(),
+		};
+		let progress_app = app.clone();
+		let log_app = app.clone();
+		let outcome = launch::run(
+			request,
+			&state.hardware,
+			move |p| {
+				let _ = progress_app.emit("progress", p);
+			},
+			move |line: String| {
+				{
+					let state = log_app.state::<AppState>();
+					let mut output = state.output.lock().unwrap();
+					if output.len() >= OUTPUT_LINES {
+						output.pop_front();
+					}
+					output.push_back(line.clone());
+				}
+				let _ = log_app.emit("game-log", line);
+			},
+		)
+		.await
+		.map_err(|e| format!("{e:#}"))?;
+		let crashed = !outcome.success || outcome.crash_report.is_some();
+		*state.last_exit.lock().unwrap() = Some(format!(
+			"exit code {:?} after {} s{}",
+			outcome.code,
+			outcome.seconds,
+			if crashed { ", crashed" } else { "" }
+		));
+		state.last_crash.lock().unwrap().clone_from(&outcome.crash_report);
+		let output = state.output.lock().unwrap();
+		Ok(PlayOutcome {
+			crashed,
+			code: outcome.code,
+			crash_report: outcome
+				.crash_report
+				.as_ref()
+				.and_then(|p| p.file_name())
+				.map(|n| n.to_string_lossy().into_owned()),
+			seconds: outcome.seconds,
+			tail: if crashed {
+				output.iter().skip(output.len().saturating_sub(12)).cloned().collect()
+			} else {
+				vec![]
+			},
+		})
+	}
+	.await;
+	*state.launching.lock().unwrap() = false;
+	result
 }
 
 /// Opens a version's game folder in the file manager.
 #[tauri::command]
 fn open_instance(version: String) -> Result<(), String> {
-    let dir = paths::instance(&launch::instance_id(&version));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
-        .arg(dir)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+	let dir = paths::instance(&launch::instance_id(&version));
+	std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
+		.arg(dir)
+		.spawn()
+		.map_err(|e| e.to_string())?;
+	Ok(())
 }
 
 /// Opens the crash report the last game left.
 #[tauri::command]
 fn open_crash_report(app: tauri::State<'_, AppState>) -> Result<(), String> {
-    let path = app.last_crash.lock().unwrap().clone().ok_or("這次沒有留下當機報告。")?;
-    report::open(&path).map_err(|e| e.to_string())
+	let path = app.last_crash.lock().unwrap().clone().ok_or("這次沒有留下當機報告。")?;
+	report::open(&path).map_err(|e| e.to_string())
 }
 
 /// Packs a problem report for a version, shows it in the file manager and returns where it is.
 #[tauri::command]
 fn export_report(app: tauri::State<'_, AppState>, version: String) -> Result<String, String> {
-    let instance = launch::instance_id(&version);
-    let game_dir = paths::instance(&instance);
-    let notes = [
-        format!("launcher: {}", env!("CARGO_PKG_VERSION")),
-        format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
-        format!("bundled 霧宿 mod: {MOD_VERSION}"),
-        format!("game version: {version} (instance {instance})"),
-        format!("system: {} {}", std::env::consts::OS, std::env::consts::ARCH),
-        format!("hardware: {:?}", app.hardware),
-        format!("advanced settings: {:?}", settings::load()),
-        format!(
-            "last game: {}",
-            app.last_exit
-                .lock()
-                .unwrap()
-                .clone()
-                .unwrap_or_else(|| "not started in this session".into())
-        ),
-        format!("mods: {}", report::mod_files(&game_dir).join(", ")),
-    ]
-    .join("\n");
-    // the tokens of Microsoft accounts must never leave the computer, even if a log printed one
-    let secrets: Vec<String> = app
-        .accounts
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|a| match a {
-            Account::Microsoft {
-                access_token,
-                refresh_token,
-                ..
-            } => Some([access_token.clone(), refresh_token.clone()]),
-            Account::Offline { .. } => None,
-        })
-        .flatten()
-        .collect();
-    let output: Vec<String> = app.output.lock().unwrap().iter().cloned().collect();
-    let path = report::export(&notes, &output, &game_dir, &secrets).map_err(|e| format!("{e:#}"))?;
-    let _ = report::reveal(&path);
-    Ok(path.display().to_string())
+	let instance = launch::instance_id(&version);
+	let game_dir = paths::instance(&instance);
+	let notes = [
+		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
+		format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
+		format!("bundled 霧宿 mod: {MOD_VERSION}"),
+		format!("game version: {version} (instance {instance})"),
+		format!("system: {} {}", std::env::consts::OS, std::env::consts::ARCH),
+		format!("hardware: {:?}", app.hardware),
+		format!("advanced settings: {:?}", settings::load()),
+		format!(
+			"last game: {}",
+			app.last_exit
+				.lock()
+				.unwrap()
+				.clone()
+				.unwrap_or_else(|| "not started in this session".into())
+		),
+		format!("mods: {}", report::mod_files(&game_dir).join(", ")),
+	]
+	.join("\n");
+	// the tokens of Microsoft accounts must never leave the computer, even if a log printed one
+	let secrets: Vec<String> = app
+		.accounts
+		.lock()
+		.unwrap()
+		.iter()
+		.filter_map(|a| match a {
+			Account::Microsoft {
+				access_token,
+				refresh_token,
+				..
+			} => Some([access_token.clone(), refresh_token.clone()]),
+			Account::Offline { .. } => None,
+		})
+		.flatten()
+		.collect();
+	let output: Vec<String> = app.output.lock().unwrap().iter().cloned().collect();
+	let path = report::export(&notes, &output, &game_dir, &secrets).map_err(|e| format!("{e:#}"))?;
+	let _ = report::reveal(&path);
+	Ok(path.display().to_string())
 }
 
 /// What the window shows about one version's folder: time played and the world backups.
 #[derive(Serialize)]
 struct InstanceInfo {
-    played_seconds: u64,
-    last_played: u64,
-    backups: Vec<backup::Backup>,
+	played_seconds: u64,
+	last_played: u64,
+	backups: Vec<backup::Backup>,
 }
 
 /// Time played and world backups of a version.
 #[tauri::command]
 fn instance_info(version: String) -> InstanceInfo {
-    let instance = launch::instance_id(&version);
-    let played = playtime::get(&instance);
-    InstanceInfo {
-        played_seconds: played.seconds,
-        last_played: played.last_played,
-        backups: backup::list(&instance),
-    }
+	let instance = launch::instance_id(&version);
+	let played = playtime::get(&instance);
+	InstanceInfo {
+		played_seconds: played.seconds,
+		last_played: played.last_played,
+		backups: backup::list(&instance),
+	}
 }
 
 /// Puts a world backup back for a version; not while a game is starting or running.
 #[tauri::command]
 async fn restore_backup(app: tauri::AppHandle, version: String, name: String) -> Result<InstanceInfo, String> {
-    let state = app.state::<AppState>();
-    {
-        let mut busy = state.launching.lock().unwrap();
-        if *busy {
-            return Err("遊戲正在執行，請先關閉遊戲再還原。".into());
-        }
-        *busy = true;
-    }
-    let instance = launch::instance_id(&version);
-    let game_dir = paths::instance(&instance);
-    let result = tokio::task::spawn_blocking(move || backup::restore(&instance, &game_dir, &name))
-        .await
-        .map_err(|e| e.to_string())
-        .and_then(|r| r.map_err(|e| format!("{e:#}")));
-    *state.launching.lock().unwrap() = false;
-    result.map(|()| instance_info(version))
+	let state = app.state::<AppState>();
+	{
+		let mut busy = state.launching.lock().unwrap();
+		if *busy {
+			return Err("遊戲正在執行，請先關閉遊戲再還原。".into());
+		}
+		*busy = true;
+	}
+	let instance = launch::instance_id(&version);
+	let game_dir = paths::instance(&instance);
+	let result = tokio::task::spawn_blocking(move || backup::restore(&instance, &game_dir, &name))
+		.await
+		.map_err(|e| e.to_string())
+		.and_then(|r| r.map_err(|e| format!("{e:#}")));
+	*state.launching.lock().unwrap() = false;
+	result.map(|()| instance_info(version))
 }
 
 /// The mod's latest releases for the news card; empty when GitHub cannot be reached.
 #[tauri::command]
 async fn mod_news() -> Vec<news::Item> {
-    news::fetch().await
+	news::fetch().await
 }
 
 /// Opens one of the mod's release pages in the browser.
 #[tauri::command]
 fn open_news(url: String) -> Result<(), String> {
-    if !news::is_release_page(&url) {
-        return Err("only the mod's release pages open from here".into());
-    }
-    std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
-        .arg(url)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+	if !news::is_release_page(&url) {
+		return Err("only the mod's release pages open from here".into());
+	}
+	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
+		.arg(url)
+		.spawn()
+		.map_err(|e| e.to_string())?;
+	Ok(())
 }
 
 /// Whether this run is `--selftest-window`: the real window opens, and the run ends as soon as its page says how it went.
@@ -509,258 +509,258 @@ const SELFTEST_WINDOW_WAIT: std::time::Duration = std::time::Duration::from_secs
 /// everything it shows has been read in, or the error that stopped it. The run ends with that answer.
 #[tauri::command]
 fn selftest_report(app: tauri::AppHandle, ok: bool, detail: String) {
-    if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
-        return;
-    }
-    if ok {
-        println!("selftest-window: the window is up ({detail})");
-        app.exit(0);
-    } else {
-        eprintln!("selftest-window: the window failed: {detail}");
-        std::process::exit(1);
-    }
+	if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
+		return;
+	}
+	if ok {
+		println!("selftest-window: the window is up ({detail})");
+		app.exit(0);
+	} else {
+		eprintln!("selftest-window: the window failed: {detail}");
+		std::process::exit(1);
+	}
 }
 
 /// `--selftest-update`: the update without the window, for automated checks. Asks for a newer
 /// release, downloads and checks it, and swaps it in for this exe (without starting it), printing
 /// each step and the new build's SHA-256.
 fn selftest_update() -> anyhow::Result<()> {
-    let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(async {
-        println!("this build: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT);
-        let Some(found) = update::check().await else {
-            println!("no update offered");
-            return Ok(());
-        };
-        println!("offered: {} at {}", found.tag, found.commit);
-        let current = std::env::current_exe()?;
-        let new = update::incoming(&current);
-        update::download(&found.portable, &new, |done, total| {
-            if done == total {
-                println!("downloaded {done} bytes");
-            }
-        })
-        .await?;
-        update::swap(&current, &new)?;
-        println!("swapped in; expected sha256 {}", found.portable.sha256);
-        Ok(())
-    })
+	let runtime = tokio::runtime::Runtime::new()?;
+	runtime.block_on(async {
+		println!("this build: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT);
+		let Some(found) = update::check().await else {
+			println!("no update offered");
+			return Ok(());
+		};
+		println!("offered: {} at {}", found.tag, found.commit);
+		let current = std::env::current_exe()?;
+		let new = update::incoming(&current);
+		update::download(&found.portable, &new, |done, total| {
+			if done == total {
+				println!("downloaded {done} bytes");
+			}
+		})
+		.await?;
+		update::swap(&current, &new)?;
+		println!("swapped in; expected sha256 {}", found.portable.sha256);
+		Ok(())
+	})
 }
 
 /// `--selftest <version> <smooth|normal|ultra> <offline name> [mistinn jar|-] [skin png|-] [invite]`:
 /// install and start without the window, printing progress, for automated checks. A skin given
 /// here is used as both its wide and slim version; an invite joins that friend's room on start.
 fn selftest(args: &[String]) -> anyhow::Result<()> {
-    let version = args.get(2).cloned().unwrap_or_else(|| launch::MISTINN_VERSION.to_string());
-    let preset: Preset = serde_json::from_value(serde_json::json!(args.get(3).cloned().unwrap_or_else(|| "normal".into())))?;
-    let account = auth::offline(args.get(4).map_or("Hunter", String::as_str))?;
-    // without an explicit jar (or with "-"), use the one built into this binary, as the window does
-    let bundled: Vec<PathBuf> = match args.get(5).filter(|a| a.as_str() != "-") {
-        Some(jar) => vec![PathBuf::from(jar)],
-        None => vec![bundled::extract(&paths::root().join("bundled"))?],
-    };
-    if let (Some(png), Account::Offline { uuid, .. }) = (args.get(6).filter(|a| a.as_str() != "-"), &account) {
-        let bytes = std::fs::read(png)?;
-        skin::save(
-            uuid,
-            &skin::Skin {
-                wide: bytes.clone(),
-                slim: bytes,
-                slim_arms: false,
-            },
-        )?;
-    }
-    let hw = hardware::detect();
-    println!("hardware: {hw:?}");
-    println!("settings: {:?}", presets::settings(preset, &hw));
-    let runtime = tokio::runtime::Runtime::new()?;
-    let outcome = runtime.block_on(launch::run(
-        launch::Request {
-            version,
-            preset,
-            account,
-            bundled,
-            invite: args.get(7).and_then(|code| invite::parse(code)),
-            // the launcher's own choices only, whatever this computer's player has set
-            advanced: Advanced {
-                backups: false,
-                ..Advanced::default()
-            },
-        },
-        &hw,
-        |p| {
-            if p.done == p.total || p.done % 500 == 0 {
-                println!("[{}] {}/{}", p.stage, p.done, p.total);
-            }
-        },
-        |line| println!("{line}"),
-    ))?;
-    println!("game ended: {outcome:?}");
-    Ok(())
+	let version = args.get(2).cloned().unwrap_or_else(|| launch::MISTINN_VERSION.to_string());
+	let preset: Preset = serde_json::from_value(serde_json::json!(args.get(3).cloned().unwrap_or_else(|| "normal".into())))?;
+	let account = auth::offline(args.get(4).map_or("Hunter", String::as_str))?;
+	// without an explicit jar (or with "-"), use the one built into this binary, as the window does
+	let bundled: Vec<PathBuf> = match args.get(5).filter(|a| a.as_str() != "-") {
+		Some(jar) => vec![PathBuf::from(jar)],
+		None => vec![bundled::extract(&paths::root().join("bundled"))?],
+	};
+	if let (Some(png), Account::Offline { uuid, .. }) = (args.get(6).filter(|a| a.as_str() != "-"), &account) {
+		let bytes = std::fs::read(png)?;
+		skin::save(
+			uuid,
+			&skin::Skin {
+				wide: bytes.clone(),
+				slim: bytes,
+				slim_arms: false,
+			},
+		)?;
+	}
+	let hw = hardware::detect();
+	println!("hardware: {hw:?}");
+	println!("settings: {:?}", presets::settings(preset, &hw));
+	let runtime = tokio::runtime::Runtime::new()?;
+	let outcome = runtime.block_on(launch::run(
+		launch::Request {
+			version,
+			preset,
+			account,
+			bundled,
+			invite: args.get(7).and_then(|code| invite::parse(code)),
+			// the launcher's own choices only, whatever this computer's player has set
+			advanced: Advanced {
+				backups: false,
+				..Advanced::default()
+			},
+		},
+		&hw,
+		|p| {
+			if p.done == p.total || p.done % 500 == 0 {
+				println!("[{}] {}/{}", p.stage, p.done, p.total);
+			}
+		},
+		|line| println!("{line}"),
+	))?;
+	println!("game ended: {outcome:?}");
+	Ok(())
 }
 
 /// Asks once, at start, whether a newer launcher is out, and keeps the answer for the update window.
 #[tauri::command]
 async fn update_check(app: tauri::AppHandle) -> Option<update::Available> {
-    let found = update::check().await;
-    app.state::<AppState>().update.lock().unwrap().clone_from(&found);
-    found
+	let found = update::check().await;
+	app.state::<AppState>().update.lock().unwrap().clone_from(&found);
+	found
 }
 
 /// The newer launcher found at start, for the update window.
 #[tauri::command]
 fn update_info(app: tauri::State<'_, AppState>) -> Option<update::Available> {
-    app.update.lock().unwrap().clone()
+	app.update.lock().unwrap().clone()
 }
 
 /// Opens the update window, or brings it forward when it is already open.
 #[tauri::command]
 fn update_open(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("update") {
-        let _ = window.set_focus();
-        return Ok(());
-    }
-    tauri::WebviewWindowBuilder::new(&app, "update", tauri::WebviewUrl::App("update.html".into()))
-        .title("更新霧宿啟動器")
-        .inner_size(460.0, 380.0)
-        .resizable(false)
-        .center()
-        .build()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+	if let Some(window) = app.get_webview_window("update") {
+		let _ = window.set_focus();
+		return Ok(());
+	}
+	tauri::WebviewWindowBuilder::new(&app, "update", tauri::WebviewUrl::App("update.html".into()))
+		.title("更新霧宿啟動器")
+		.inner_size(460.0, 380.0)
+		.resizable(false)
+		.center()
+		.build()
+		.map_err(|e| e.to_string())?;
+	Ok(())
 }
 
 /// How far an update has got, sent to the update window.
 #[derive(Clone, Serialize)]
 struct UpdateProgress {
-    /// `download`, `install`, `installer` or `restart`.
-    stage: &'static str,
-    done: u64,
-    total: u64,
+	/// `download`, `install`, `installer` or `restart`.
+	stage: &'static str,
+	done: u64,
+	total: u64,
 }
 
 /// Downloads and installs the newer launcher found at start, then starts it. Not while a game is
 /// being started: the two would fight over the launcher.
 #[tauri::command]
 async fn update_apply(app: tauri::AppHandle) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let available = state.update.lock().unwrap().clone().ok_or("no update is available")?;
-    {
-        let mut busy = state.launching.lock().unwrap();
-        if *busy {
-            return Err("the game is starting: update after it has closed".into());
-        }
-        *busy = true;
-    }
-    let result = install_update(&app, &available).await;
-    if result.is_err() {
-        *state.launching.lock().unwrap() = false;
-    }
-    result.map_err(|e| format!("{e:#}"))
+	let state = app.state::<AppState>();
+	let available = state.update.lock().unwrap().clone().ok_or("no update is available")?;
+	{
+		let mut busy = state.launching.lock().unwrap();
+		if *busy {
+			return Err("the game is starting: update after it has closed".into());
+		}
+		*busy = true;
+	}
+	let result = install_update(&app, &available).await;
+	if result.is_err() {
+		*state.launching.lock().unwrap() = false;
+	}
+	result.map_err(|e| format!("{e:#}"))
 }
 
 /// Puts the new build in place of the running one and starts it. Where the launcher's folder cannot
 /// be written (an install for every user), the release's installer is started instead.
 async fn install_update(app: &tauri::AppHandle, available: &update::Available) -> anyhow::Result<()> {
-    let send = |stage: &'static str, done: u64, total: u64| {
-        let _ = app.emit_to("update", "update-progress", UpdateProgress { stage, done, total });
-    };
-    let current = std::env::current_exe()?;
-    let new = update::incoming(&current);
-    let writable = std::fs::File::create(&new).is_ok();
-    let _ = std::fs::remove_file(&new);
-    let next = if writable {
-        update::download(&available.portable, &new, |done, total| send("download", done, total)).await?;
-        send("install", 0, 0);
-        update::swap(&current, &new)?;
-        send("restart", 0, 0);
-        current
-    } else {
-        let installer = available
-            .installer
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("the launcher's folder cannot be written, and the release has no installer"))?;
-        let path = std::env::temp_dir().join(&installer.name);
-        update::download(installer, &path, |done, total| send("download", done, total)).await?;
-        send("installer", 0, 0);
-        path
-    };
-    std::process::Command::new(&next).spawn()?;
-    // let the window show the last step before this launcher closes
-    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
-    app.exit(0);
-    Ok(())
+	let send = |stage: &'static str, done: u64, total: u64| {
+		let _ = app.emit_to("update", "update-progress", UpdateProgress { stage, done, total });
+	};
+	let current = std::env::current_exe()?;
+	let new = update::incoming(&current);
+	let writable = std::fs::File::create(&new).is_ok();
+	let _ = std::fs::remove_file(&new);
+	let next = if writable {
+		update::download(&available.portable, &new, |done, total| send("download", done, total)).await?;
+		send("install", 0, 0);
+		update::swap(&current, &new)?;
+		send("restart", 0, 0);
+		current
+	} else {
+		let installer = available
+			.installer
+			.as_ref()
+			.ok_or_else(|| anyhow::anyhow!("the launcher's folder cannot be written, and the release has no installer"))?;
+		let path = std::env::temp_dir().join(&installer.name);
+		update::download(installer, &path, |done, total| send("download", done, total)).await?;
+		send("installer", 0, 0);
+		path
+	};
+	std::process::Command::new(&next).spawn()?;
+	// let the window show the last step before this launcher closes
+	tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+	app.exit(0);
+	Ok(())
 }
 
 /// Starts the window, or with `--selftest` installs and starts one game without it. `--selftest-window` opens the
 /// window as usual and ends the run once its page has started (exit 0) or failed (exit 1), or after two minutes of
 /// silence (exit 1): CI's check that the launcher actually opens.
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("--selftest-window") {
-        SELFTEST_WINDOW.store(true, Ordering::Relaxed);
-        std::thread::spawn(|| {
-            std::thread::sleep(SELFTEST_WINDOW_WAIT);
-            eprintln!(
-                "selftest-window: the page never reported in after {} s",
-                SELFTEST_WINDOW_WAIT.as_secs()
-            );
-            std::process::exit(1);
-        });
-    }
-    if args.get(1).map(String::as_str) == Some("--selftest") {
-        if let Err(e) = selftest(&args) {
-            eprintln!("selftest failed: {e:#}");
-            std::process::exit(1);
-        }
-        return;
-    }
-    if args.get(1).map(String::as_str) == Some("--selftest-update") {
-        if let Err(e) = selftest_update() {
-            eprintln!("update selftest failed: {e:#}");
-            std::process::exit(1);
-        }
-        return;
-    }
-    // what the last update left behind: the build it replaced, or a download that never finished
-    if let Ok(exe) = std::env::current_exe() {
-        update::clean_up(&exe);
-    }
-    tauri::Builder::default()
-        .manage(AppState {
-            hardware: hardware::detect(),
-            accounts: Mutex::new(auth::load()),
-            launching: Mutex::new(false),
-            update: Mutex::new(None),
-            output: Mutex::new(VecDeque::new()),
-            last_exit: Mutex::new(None),
-            last_crash: Mutex::new(None),
-        })
-        .invoke_handler(tauri::generate_handler![
-            state,
-            versions,
-            add_offline,
-            remove_account,
-            set_skin,
-            clear_skin,
-            microsoft_start,
-            microsoft_finish,
-            play,
-            check_invite,
-            open_instance,
-            update_check,
-            update_info,
-            update_open,
-            update_apply,
-            selftest_report,
-            save_advanced,
-            open_crash_report,
-            export_report,
-            instance_info,
-            restore_backup,
-            mod_news,
-            open_news
-        ])
-        .run(tauri::generate_context!())
-        .expect("error while running the launcher");
+	let args: Vec<String> = std::env::args().collect();
+	if args.get(1).map(String::as_str) == Some("--selftest-window") {
+		SELFTEST_WINDOW.store(true, Ordering::Relaxed);
+		std::thread::spawn(|| {
+			std::thread::sleep(SELFTEST_WINDOW_WAIT);
+			eprintln!(
+				"selftest-window: the page never reported in after {} s",
+				SELFTEST_WINDOW_WAIT.as_secs()
+			);
+			std::process::exit(1);
+		});
+	}
+	if args.get(1).map(String::as_str) == Some("--selftest") {
+		if let Err(e) = selftest(&args) {
+			eprintln!("selftest failed: {e:#}");
+			std::process::exit(1);
+		}
+		return;
+	}
+	if args.get(1).map(String::as_str) == Some("--selftest-update") {
+		if let Err(e) = selftest_update() {
+			eprintln!("update selftest failed: {e:#}");
+			std::process::exit(1);
+		}
+		return;
+	}
+	// what the last update left behind: the build it replaced, or a download that never finished
+	if let Ok(exe) = std::env::current_exe() {
+		update::clean_up(&exe);
+	}
+	tauri::Builder::default()
+		.manage(AppState {
+			hardware: hardware::detect(),
+			accounts: Mutex::new(auth::load()),
+			launching: Mutex::new(false),
+			update: Mutex::new(None),
+			output: Mutex::new(VecDeque::new()),
+			last_exit: Mutex::new(None),
+			last_crash: Mutex::new(None),
+		})
+		.invoke_handler(tauri::generate_handler![
+			state,
+			versions,
+			add_offline,
+			remove_account,
+			set_skin,
+			clear_skin,
+			microsoft_start,
+			microsoft_finish,
+			play,
+			check_invite,
+			open_instance,
+			update_check,
+			update_info,
+			update_open,
+			update_apply,
+			selftest_report,
+			save_advanced,
+			open_crash_report,
+			export_report,
+			instance_info,
+			restore_backup,
+			mod_news,
+			open_news
+		])
+		.run(tauri::generate_context!())
+		.expect("error while running the launcher");
 }

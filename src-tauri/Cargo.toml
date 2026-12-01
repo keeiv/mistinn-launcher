@@ -50,11 +50,11 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
-  "Win32_Graphics_Dxgi",
-  "Win32_Graphics_Dxgi_Common",
-  "Win32_Security_Cryptography",
-  "Win32_Foundation",
-  "Win32_System_Memory",
+	"Win32_Graphics_Dxgi",
+	"Win32_Graphics_Dxgi_Common",
+	"Win32_Security_Cryptography",
+	"Win32_Foundation",
+	"Win32_System_Memory",
 ] }
 
 [profile.release]

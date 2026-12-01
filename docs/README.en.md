@@ -117,7 +117,7 @@ Everything lives in a `.mistinn` folder in your Windows roaming application data
 
 ## Building
 
-To work on the launcher, read the [contributing guide](CONTRIBUTING.en.md) first.
+To work on the launcher, read the [contributing guide](CONTRIBUTING.en.md) and the [Mistinn Code Style](CODE_STYLE.en.md) shared by every Mistinn project first.
 
 You need Rust (the MSVC toolchain), Node.js and the Visual Studio Build Tools. Run `npm ci` once to install the Tauri CLI.
 

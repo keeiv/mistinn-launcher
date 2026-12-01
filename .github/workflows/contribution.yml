@@ -1,0 +1,135 @@
+name: Contribution
+
+# The checks every pull request must pass besides the build (see CONTRIBUTING.md). They only read
+# the pull request through the API: nothing from it is checked out or run.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  # an approving review (or its dismissal) decides the art review
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  art:
+    name: Art review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const team = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+            const target = { owner: context.repo.owner, repo: context.repo.repo, pull_number: context.payload.pull_request.number };
+            // the pull request as it stands now (a review event carries less of it)
+            const { data: pr } = await github.rest.pulls.get(target);
+            // the developers and the core team review their own art
+            if (team.includes(pr.author_association)) {
+              core.info(`${pr.user.login} is on the team: no art review needed`);
+              return;
+            }
+            const files = await github.paginate(github.rest.pulls.listFiles, { ...target, per_page: 100 });
+            if (pr.changed_files > files.length) {
+              // the list stops short of the change: nothing can be said to carry no art, so a person looks
+              core.setFailed(`This pull request changes ${pr.changed_files} files; only ${files.length} of them can be listed, `
+                + 'so nobody can say it carries no art. A person will read all of it instead, by hand.');
+              return;
+            }
+            const art = files.map(f => f.filename).filter(name =>
+              /^(src\/assets|src-tauri\/icons|docs\/images)\//.test(name)
+              || /\.(png|jpe?g|gif|ico|icns|svg|ttf|woff2?|ogg|wav|mp3)$/i.test(name));
+            if (art.length === 0) {
+              core.info('No art in this pull request');
+              return;
+            }
+            // approved: a team member's latest review approves the commit the pull request stands at now,
+            // so anything pushed after an approval needs approving again
+            const reviews = await github.paginate(github.rest.pulls.listReviews, { ...target, per_page: 100 });
+            const latest = new Map();
+            for (const review of reviews) {
+              if (['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(review.state)) {
+                latest.set(review.user.login, review);
+              }
+            }
+            const approval = [...latest.values()].find(review =>
+              review.state === 'APPROVED' && review.commit_id === pr.head.sha && team.includes(review.author_association));
+            if (approval) {
+              core.info(`Art approved by ${approval.user.login} at ${pr.head.sha.slice(0, 7)}:\n${art.join('\n')}`);
+              return;
+            }
+            core.setFailed(`This pull request carries art (${art.length} file${art.length === 1 ? '' : 's'}, listed below), and no team `
+              + `member has approved it at the latest commit (${pr.head.sha.slice(0, 7)}). Art is looked at by a person before it is `
+              + 'merged; a push after an approval needs approving again. Art that is not approved is taken out, and the code goes in '
+              + `without it. The art:\n${art.join('\n')}`);
+
+  ai:
+    name: AI disclosure
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            if (['OWNER', 'MEMBER', 'COLLABORATOR'].includes(pr.author_association)) {
+              core.info(`${pr.user.login} is on the team`);
+              return;
+            }
+            const body = pr.body || '';
+            const used = /-\s*\[[xX]\]\s*(有使用 AI|Used AI)/.test(body);
+            const none = /-\s*\[[xX]\]\s*(沒有使用 AI|No AI)/.test(body);
+            if (used && none) {
+              core.setFailed('Both boxes are ticked under "AI 輔助 / AI assistance" in the pull request description: AI helped, '
+                + 'and AI did not. Untick the one that is not true.');
+              return;
+            }
+            if (!used && !none) {
+              core.setFailed('No box is ticked under "AI 輔助 / AI assistance" in the pull request description (or the section '
+                + 'is gone from it). Tick one: "有使用 AI / Used AI" or "沒有使用 AI / No AI". Leaving both empty is not a third option.');
+              return;
+            }
+            core.info(used ? 'AI assistance declared' : 'No AI declared');
+
+  coauthors:
+    name: Co-authors
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const commits = await github.paginate(github.rest.pulls.listCommits, {
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: pr.number, per_page: 100,
+            });
+            const wrong = [];
+            for (const commit of commits) {
+              const trailers = [...commit.commit.message.matchAll(/^co-?authored-?by:\s*(.*?)\s*<([^>]*)>\s*$/gim)];
+              for (const [, name, email] of trailers) {
+                // a co-author is a person: named by their GitHub noreply address, on an account that is a user
+                const address = /^(?:\d+\+)?([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$/i.exec(email);
+                let person = false;
+                if (address) {
+                  try {
+                    const { data } = await github.rest.users.getByUsername({ username: address[1] });
+                    person = data.type === 'User';
+                  } catch (error) {
+                    person = false;
+                  }
+                }
+                if (!person) {
+                  wrong.push(`${commit.sha.slice(0, 7)}: ${name} <${email}>`);
+                }
+              }
+            }
+            if (wrong.length > 0) {
+              core.setFailed(`${wrong.length} co-author line${wrong.length === 1 ? '' : 's'} below name${wrong.length === 1 ? 's' : ''} `
+                + 'no person. A co-author is a person with a GitHub account, named by their noreply address '
+                + '(ID+login@users.noreply.github.com). However much a tool helped, it does not sign commits. '
+                + 'Reword these commits:\n' + wrong.join('\n'));
+              return;
+            }
+            core.info('Co-authors are all people');

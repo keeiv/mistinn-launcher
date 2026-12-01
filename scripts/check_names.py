@@ -1,6 +1,7 @@
 """Name check, run by CI (see CONTRIBUTING.md). Prints every problem and exits 1 if any.
 
-Every text file keeps .editorconfig (a newline at the end, no trailing spaces, spaces for indenting).
+Every text file keeps .editorconfig (a newline at the end, no trailing spaces, tabs for source and spaces where the format
+needs them; see CODE_STYLE.md).
 
 The window (src/*.js) and the Rust side (src-tauri/src) only meet by name, and a name spelled two ways compiles fine
 on both sides and fails only when a player clicks. So:
@@ -134,6 +135,10 @@ def current() -> dict:
 
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 TEXT = re.compile(r"\.(rs|js|mjs|css|html|json|toml|ya?ml|py|ps1|md|txt)$|(^|/)(\.gitignore|\.gitattributes|\.editorconfig|\.prettierignore)$")
+# hand-written source, indented with tabs; every other text file takes spaces
+TABBED = re.compile(r"\.(rs|js|mjs|css|html|toml)$")
+# a line indented with spaces: any run of tabs, then a space that does not carry on a doc comment's column of asterisks
+SPACE_INDENT = re.compile(r"^\t* (?!\*( |/|$))")
 
 
 def tracked() -> list[str]:
@@ -149,7 +154,8 @@ def tracked() -> list[str]:
 
 def layout() -> list[str]:
     """What .editorconfig asks of every text file, so CI and the editor agree: a newline at the end, no trailing
-    spaces (Markdown aside), and spaces, never tabs, for indenting. rustfmt and Prettier judge the rest."""
+    spaces (Markdown aside), tabs for indenting hand-written source and spaces where the format or its tool will not
+    take a tab (Mistinn Code Style, section 2). rustfmt and Prettier judge the rest."""
     problems = []
     for name in tracked():
         if not TEXT.search(name):
@@ -172,10 +178,15 @@ def layout() -> list[str]:
                 if line != line.rstrip(" \t"):
                     problems.append(f"{name}:{number}: trailing whitespace. Nobody can see it, and it is still here.")
                     break
+        tabbed = TABBED.search(name) is not None
         for number, line in enumerate(lines, 1):
-            if line.startswith("\t"):
-                problems.append(f"{name}:{number}: indented with a tab. This repository indents with spaces; the editor "
-                                "would have done it, had it been asked (.editorconfig).")
+            if tabbed and SPACE_INDENT.match(line):
+                problems.append(f"{name}:{number}: indented with spaces. Source here indents with tabs and has not changed "
+                                "its mind (CODE_STYLE.md, section 2).")
+                break
+            if not tabbed and line.startswith("\t"):
+                problems.append(f"{name}:{number}: indented with a tab, in a file that takes spaces (YAML, JSON, Markdown, "
+                                "Python, PowerShell). Its format or its tool will not have it (CODE_STYLE.md, section 2).")
                 break
     return problems
 
