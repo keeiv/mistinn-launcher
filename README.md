@@ -115,7 +115,7 @@
 
 ## 建置
 
-想參與開發的話，請先讀[貢獻指南](CONTRIBUTING.md)。
+想參與開發的話，請先讀[貢獻指南](CONTRIBUTING.md)與霧宿旗下專案共用的 [Mistinn Code Style](CODE_STYLE.md)。
 
 需要 Rust（MSVC 工具鏈）、Node.js 和 Visual Studio Build Tools。先執行一次 `npm ci` 安裝 Tauri CLI。
 

@@ -1,34 +1,35 @@
 # 霧宿啟動器 editor settings: open the repository in any editor that reads EditorConfig (VS Code with the EditorConfig
-# extension, IntelliJ/RustRover, Zed) and new code comes out the way CI checks it. The rules themselves live in
-# rustfmt.toml (Rust), .prettierrc.json (the window's page, script and styles) and scripts/check_*.py; this file only
-# keeps an editor from fighting them.
+# extension, IntelliJ/RustRover, Zed) and new code comes out the way CI checks it. The rules are the Mistinn Code Style
+# (CODE_STYLE.md), carried out by rustfmt.toml (Rust), .prettierrc.json (the window's page, script and styles) and
+# scripts/check_*.py; this file only keeps an editor from fighting them.
 root = true
 
 [*]
 charset = utf-8
 insert_final_newline = true
 trim_trailing_whitespace = true
-indent_style = space
 
-# Rust: four spaces, at most 140 columns (rustfmt.toml).
-[*.rs]
+# Hand-written source: tabs shown four wide, at most 140 columns (rustfmt.toml, .prettierrc.json).
+[*.{rs,js,mjs,css,html,toml}]
+indent_style = tab
 indent_size = 4
+tab_width = 4
 max_line_length = 140
 
-# The window and every JSON file: two spaces, at most 140 columns (.prettierrc.json).
-[*.{js,mjs,css,html,json}]
-indent_size = 2
-max_line_length = 140
-
-[*.{toml,yml,yaml}]
+# JSON and YAML: two spaces, as npm writes package.json and as YAML demands (it takes no tabs).
+[*.{json,yml,yaml}]
+indent_style = space
 indent_size = 2
 
 [*.{py,ps1}]
+indent_style = space
 indent_size = 4
 max_line_length = 140
 
 # Markdown: a line ending in two spaces is a line break there, so leave trailing spaces alone.
 [*.md]
+indent_style = space
+indent_size = 2
 trim_trailing_whitespace = false
 
 # Pictures, icons and fonts are not text.

@@ -7,10 +7,17 @@
   "editor.rulers": [140],
   "[rust]": {
     "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.insertSpaces": false,
     "editor.tabSize": 4
   },
-  "[javascript][css][html][json]": {
+  "[javascript][css][html]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.insertSpaces": false,
+    "editor.tabSize": 4
+  },
+  "[json][yaml]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.insertSpaces": true,
     "editor.tabSize": 2
   },
   "[markdown]": {
