@@ -14,6 +14,7 @@ const STAGES = {
   libraries: "下載函式庫",
   assets: "下載遊戲資源",
   mods: "安裝模組",
+  backup: "備份世界",
   start: "啟動遊戲",
 };
 
@@ -38,7 +39,8 @@ function renderPresets() {
     button.className = "preset";
     button.setAttribute("role", "radio");
     button.setAttribute("aria-checked", String(s.preset === preset));
-    const lines = [`記憶體 ${gb(s.memory_mb)}`, `視距 ${s.render_distance} · ${GRAPHICS[s.graphics]}`, s.shaders ? "光影開啟" : "光影關閉"];
+    const memory = state.advanced.memory_mb ? `記憶體 ${gb(state.advanced.memory_mb)}（自訂）` : `記憶體 ${gb(s.memory_mb)}`;
+    const lines = [memory, `視距 ${s.render_distance} · ${GRAPHICS[s.graphics]}`, s.shaders ? "光影開啟" : "光影關閉"];
     button.innerHTML = `<span class="tag">${s.preset === state.recommended ? "建議" : ""}</span>
       <span class="name">${PRESET_NAMES[s.preset]}</span>
       <span class="detail">${lines.join("<br>")}</span>`;
@@ -236,10 +238,263 @@ async function currentSkin() {
   return toModern(img);
 }
 
-// Shows the note that a version other than 霧宿's plays without the mod.
+// Shows the note that a version other than 霧宿's plays without the mod, and the version's play time and backups.
 function onVersionChange() {
   const v = $("version").value;
   $("version-note").hidden = v === state.mistinn_version;
+  loadInstance();
+}
+
+// ── Play time and world backups ───────────────────────────────────────
+
+// Seconds as hours and minutes, the way the play time line reads.
+function duration(seconds) {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours) return `${hours} 小時 ${minutes} 分`;
+  return minutes ? `${minutes} 分鐘` : "不到 1 分鐘";
+}
+
+// How long ago a time (seconds since 1970) was, in words.
+function ago(seconds) {
+  const passed = Math.max(0, Date.now() / 1000 - seconds);
+  if (passed < 3600) return "剛剛";
+  if (passed < 86400) return `${Math.floor(passed / 3600)} 小時前`;
+  if (passed < 86400 * 30) return `${Math.floor(passed / 86400)} 天前`;
+  return new Date(seconds * 1000).toLocaleDateString("zh-TW");
+}
+
+// A time (seconds since 1970) as a short date and time.
+function when(seconds) {
+  return new Date(seconds * 1000).toLocaleString("zh-TW", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+// Reads the chosen version's play time and backups and shows them.
+async function loadInstance() {
+  const version = $("version").value;
+  try {
+    renderInstance(await invoke("instance_info", { version }));
+  } catch {
+    renderInstance(null);
+  }
+}
+
+// Shows a version's play time by the picker and its backups in the advanced settings.
+function renderInstance(info) {
+  $("playtime").textContent = info && info.last_played ? `已玩 ${duration(info.played_seconds)} · ${ago(info.last_played)}` : "還沒玩過";
+  const option = $("version").selectedOptions[0];
+  $("backups-title").textContent = `存檔備份 · ${option ? option.textContent : ""}`;
+  const box = $("backups");
+  box.replaceChildren();
+  const backups = info ? info.backups : [];
+  if (!backups.length) {
+    const empty = document.createElement("p");
+    empty.className = "note";
+    empty.textContent = "還沒有備份。開著備份出發一次，就會先存一份。";
+    box.append(empty);
+    return;
+  }
+  for (const b of backups) {
+    const row = document.createElement("div");
+    row.className = "backup";
+    const label = document.createElement("span");
+    label.textContent = when(b.time);
+    const size = document.createElement("span");
+    size.className = "size";
+    size.textContent = b.size >= 1048576 ? `${(b.size / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b.size / 1024))} KB`;
+    const restore = document.createElement("button");
+    restore.className = "link";
+    restore.type = "button";
+    restore.textContent = "還原";
+    // a restore replaces the worlds there now, so it takes a second click to confirm
+    restore.addEventListener("click", async () => {
+      if (restore.dataset.armed !== "yes") {
+        restore.dataset.armed = "yes";
+        restore.textContent = "確定還原？現在的世界會先備份";
+        restore.classList.add("armed");
+        return;
+      }
+      restore.disabled = true;
+      restore.textContent = "還原中…";
+      try {
+        showError("");
+        renderInstance(await invoke("restore_backup", { version: $("version").value, name: b.name }));
+        $("adv-note").textContent = `已還原 ${when(b.time)} 的世界。`;
+      } catch (e) {
+        showError(String(e));
+        loadInstance();
+      }
+    });
+    row.append(label, size, restore);
+    box.append(row);
+  }
+}
+
+// ── Advanced settings ─────────────────────────────────────────────────
+
+// Fills the advanced settings form from the saved settings.
+function renderAdvanced() {
+  const a = state.advanced;
+  $("adv-memory").value = a.memory_mb || "";
+  $("adv-memory").max = state.max_memory_mb;
+  $("adv-memory").min = 1024;
+  const chosen = state.presets.find((p) => p.preset === preset);
+  $("adv-memory-note").textContent =
+    `留空時依遊玩模式（目前 ${chosen ? chosen.memory_mb : "?"} MB）。可設 1024 到 ${state.max_memory_mb} MB。`;
+  $("adv-args").value = a.jvm_args;
+  $("adv-java").value = a.java_path;
+  $("adv-backups").checked = a.backups;
+}
+
+// Saves the advanced settings form; the Rust side checks it and answers with what it kept.
+async function saveAdvanced(advanced) {
+  const note = $("adv-note");
+  note.classList.remove("warn");
+  try {
+    state.advanced = await invoke("save_advanced", { advanced });
+    renderAdvanced();
+    renderPresets();
+    note.textContent = "已儲存，下次出發時套用。";
+  } catch (e) {
+    note.textContent = String(e);
+    note.classList.add("warn");
+  }
+}
+
+// The advanced settings as the form shows them now.
+function advancedFromForm() {
+  const memory = $("adv-memory").value.trim();
+  return {
+    memory_mb: memory ? Number(memory) : null,
+    jvm_args: $("adv-args").value,
+    java_path: $("adv-java").value,
+    backups: $("adv-backups").checked,
+  };
+}
+
+// ── Crashes and problem reports ───────────────────────────────────────
+
+// Shows what is known about a game that went wrong.
+function showCrash(outcome) {
+  $("crash").hidden = false;
+  const code = outcome.code === null || outcome.code === undefined ? "沒有結束代碼" : `結束代碼 ${outcome.code}`;
+  $("crash-detail").textContent = outcome.crash_report
+    ? `遊戲留下了當機報告（${outcome.crash_report}），${code}。`
+    : `沒有留下當機報告，${code}。通常是模組彼此不相容或 Java 設定有誤，可以看看下面最後幾行。`;
+  $("crash-tail").textContent = outcome.tail.join("\n");
+  $("crash-tail").hidden = !outcome.tail.length;
+  $("crash-open").hidden = !outcome.crash_report;
+  $("crash").scrollIntoView({ block: "nearest" });
+}
+
+// Packs a problem report for the chosen version and shows where it went.
+async function exportReport() {
+  try {
+    showError("");
+    const path = await invoke("export_report", { version: $("version").value });
+    $("progress").hidden = false;
+    $("progress-text").textContent = `問題回報已存到 ${path}`;
+  } catch (e) {
+    showError(String(e));
+  }
+}
+
+// ── News ──────────────────────────────────────────────────────────────
+
+// Appends text to an element with **bold** parts in bold, links and code marks reduced to their text.
+function appendInline(el, text) {
+  const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
+  plain.split("**").forEach((part, i) => {
+    if (!part) return;
+    if (i % 2) {
+      const b = document.createElement("b");
+      b.textContent = part;
+      el.append(b);
+    } else {
+      el.append(part);
+    }
+  });
+}
+
+// Turns release notes (Markdown) into headings, lists and paragraphs, as text only.
+function renderNotes(box, markdown) {
+  box.replaceChildren();
+  let list = null;
+  for (const raw of markdown.split("\n")) {
+    const line = raw.trim();
+    if (!line) {
+      list = null;
+      continue;
+    }
+    const heading = line.match(/^#{1,6}\s+(.*)$/);
+    const item = line.match(/^[-*]\s+(.*)$/);
+    if (item) {
+      if (!list) {
+        list = document.createElement("ul");
+        box.append(list);
+      }
+      const li = document.createElement("li");
+      appendInline(li, item[1]);
+      list.append(li);
+      continue;
+    }
+    list = null;
+    const el = document.createElement(heading ? "h3" : "p");
+    appendInline(el, heading ? heading[1] : line);
+    box.append(el);
+  }
+}
+
+// Shows one release in the news card.
+function showRelease(items, index) {
+  const item = items[index];
+  for (const [i, tab] of [...$("news-tabs").children].entries()) {
+    tab.setAttribute("aria-selected", String(i === index));
+  }
+  const date = item.published ? new Date(item.published).toLocaleDateString("zh-TW") : "";
+  const status = item.version === state.mod_version ? "這個啟動器內建的版本" : index === 0 ? "更新啟動器後就會拿到" : "較舊的版本";
+  $("news-meta").textContent = [item.title, date, status].filter(Boolean).join(" · ");
+  renderNotes($("news-notes"), item.notes);
+  $("news-notes").scrollTop = 0;
+  $("news-open").onclick = () => invoke("open_news", { url: item.url }).catch((e) => showError(String(e)));
+}
+
+// Collapses or opens the news card, remembering the choice in this browser.
+function setNewsOpen(open) {
+  $("news-body").hidden = !open;
+  $("news-toggle").textContent = open ? "收起" : "展開";
+  $("news-toggle").setAttribute("aria-expanded", String(open));
+  try {
+    localStorage.setItem("news-open", open ? "1" : "0");
+  } catch {
+    // no storage (private window): the card simply opens next time
+  }
+}
+
+// Fetches the mod's latest releases and shows them; nothing is shown when GitHub cannot be reached.
+async function loadNews() {
+  const items = await invoke("mod_news").catch(() => []);
+  if (!items || !items.length) return;
+  const tabs = $("news-tabs");
+  tabs.replaceChildren();
+  items.forEach((item, i) => {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "news-tab";
+    tab.setAttribute("role", "tab");
+    tab.textContent = item.version;
+    tab.addEventListener("click", () => showRelease(items, i));
+    tabs.append(tab);
+  });
+  showRelease(items, 0);
+  let open = true;
+  try {
+    open = localStorage.getItem("news-open") !== "0";
+  } catch {
+    // no storage: open
+  }
+  setNewsOpen(open);
+  $("news").hidden = false;
 }
 
 // Shows an error under the play button, or hides it for an empty message.
@@ -252,20 +507,27 @@ function showError(message) {
 // closes. With an invite it starts 霧宿 and goes straight into the friend's room.
 async function play(invite) {
   showError("");
+  $("crash").hidden = true;
   $("play").disabled = true;
   $("join-go").disabled = true;
   $("progress").hidden = false;
   $("progress-text").textContent = "準備中…";
   try {
     const version = invite ? state.mistinn_version : $("version").value;
-    await invoke("play", { version, preset, account, invite: invite || null });
-    $("progress-text").textContent = "遊戲已關閉。";
+    const outcome = await invoke("play", { version, preset, account, invite: invite || null });
+    if (outcome && outcome.crashed) {
+      $("progress").hidden = true;
+      showCrash(outcome);
+    } else {
+      $("progress-text").textContent = outcome ? `遊戲已關閉。這次玩了 ${duration(outcome.seconds)}。` : "遊戲已關閉。";
+    }
   } catch (e) {
     showError(String(e));
     $("progress").hidden = true;
   } finally {
     $("play").disabled = false;
     checkInvite();
+    loadInstance();
   }
 }
 
@@ -321,6 +583,7 @@ async function main() {
   $("launcher-version").textContent = `v${state.launcher_version}`;
   renderPresets();
   renderAccounts(state.accounts);
+  renderAdvanced();
 
   $("ms-login").disabled = !state.microsoft_ready;
   $("ms-note").hidden = state.microsoft_ready;
@@ -388,9 +651,27 @@ async function main() {
     renderAccounts(await invoke("clear_skin", { index: skinFor }));
     openSkin(keep);
   });
-  $("toggle-log").addEventListener("click", () => ($("log").hidden = !$("log").hidden));
+  // the log and the advanced settings sit in the same place, so one closes the other
+  $("toggle-log").addEventListener("click", () => {
+    $("log").hidden = !$("log").hidden;
+    $("advanced").hidden = true;
+  });
+  $("toggle-advanced").addEventListener("click", () => {
+    $("advanced").hidden = !$("advanced").hidden;
+    $("log").hidden = true;
+  });
+  $("advanced-close").addEventListener("click", () => ($("advanced").hidden = true));
+  $("export-report").addEventListener("click", exportReport);
+  $("crash-export").addEventListener("click", exportReport);
+  $("crash-open").addEventListener("click", () => invoke("open_crash_report").catch((e) => showError(String(e))));
+  $("crash-close").addEventListener("click", () => ($("crash").hidden = true));
+  $("adv-save").addEventListener("click", () => saveAdvanced(advancedFromForm()));
+  $("adv-reset").addEventListener("click", () => saveAdvanced({ memory_mb: null, jvm_args: "", java_path: "", backups: true }));
+  $("presets").addEventListener("click", renderAdvanced);
+  $("news-toggle").addEventListener("click", () => setNewsOpen($("news-body").hidden));
 
   checkForUpdate();
+  loadNews();
 
   listen("progress", ({ payload }) => {
     const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;
@@ -434,11 +715,56 @@ function mockInvoke(command) {
       microsoft_ready: false,
       mistinn_version: "26.3",
       launcher_version: "0.1.0",
+      mod_version: "0.1.13",
+      advanced: { memory_mb: null, jvm_args: "", java_path: "", backups: true },
+      max_memory_mb: 14848,
     },
+    instance_info: {
+      played_seconds: 45300,
+      last_played: Date.now() / 1000 - 7200,
+      backups: [
+        { name: "1764590000.zip", time: Date.now() / 1000 - 7300, size: 48234496 },
+        { name: "1764500000.zip", time: Date.now() / 1000 - 180000, size: 47120384 },
+      ],
+    },
+    mod_news: [
+      {
+        version: "0.1.14",
+        title: "Mistinn: Exile 0.1.14",
+        published: "2026-11-30T14:17:03Z",
+        notes:
+          "## 0.1.14：航天中轉站\n\n內容強度的三種選擇照舊。\n\n### 第二張遠征地圖\n\n- 雲層上方的山頂站點，完成四份委託後開放。\n- **電纜突波**：先冒火花，再通電。\n- **空氣稀薄**：山上精力回得比較慢。\n\n### 語言\n\n- **新增日文**，與台灣中文、英式英文並列。",
+        url: "https://github.com/keeiv/mistinn-exile/releases/tag/v0.1.14",
+      },
+      {
+        version: "0.1.13",
+        title: "Mistinn: Exile 0.1.13",
+        published: "2026-11-29T18:15:04Z",
+        notes: "## 0.1.13\n\n- 修正幾個問題。",
+        url: "https://github.com/keeiv/mistinn-exile/releases/tag/v0.1.13",
+      },
+    ],
+    export_report: "reports/mistinn-report-1764590000.zip",
+    // a design check with ?crash shows how a crashed game is reported
+    play: location.search.includes("crash")
+      ? {
+          crashed: true,
+          code: -1,
+          crash_report: "crash-2026-12-01_10.00.00-client.txt",
+          seconds: 42,
+          tail: [
+            "[Render thread/ERROR]: Unreported exception",
+            "java.lang.NullPointerException: boom",
+            "\tat net.minecraft.client.Minecraft.run",
+          ],
+        }
+      : { crashed: false, code: 0, crash_report: null, seconds: 1830, tail: [] },
     versions: ["26.3", "26.2", "26.1.2", "1.21.11", "1.20.1"],
     // a design check with ?update shows the mark for a newer launcher
     update_check: location.search.includes("update") ? { name: "霧宿啟動器 0.1.1（霧宿：追放 0.1.0）" } : null,
   };
+  if (command === "save_advanced") return Promise.resolve(arguments[1].advanced);
+  if (command === "restore_backup") return Promise.resolve(answers.instance_info);
   const mock = answers.state.accounts;
   if (command === "set_skin") {
     const bytes = new Uint8Array(arguments[1].slimArms ? arguments[1].slim : arguments[1].wide);

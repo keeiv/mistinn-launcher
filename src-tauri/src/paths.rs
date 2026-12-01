@@ -46,6 +46,21 @@ pub fn accounts_file() -> PathBuf {
     root().join("accounts.dat")
 }
 
+/// Where world backups are kept, one folder per instance.
+pub fn backups() -> PathBuf {
+    root().join("backups")
+}
+
+/// Where exported problem reports are written.
+pub fn reports() -> PathBuf {
+    root().join("reports")
+}
+
+/// The file each instance's play time is kept in.
+pub fn playtime_file() -> PathBuf {
+    root().join("playtime.json")
+}
+
 /// Path of a Maven artifact ("group:name:version[:classifier]") under the libraries folder.
 pub fn maven_path(coordinate: &str) -> Option<PathBuf> {
     let (coordinate, extension) = match coordinate.split_once('@') {
