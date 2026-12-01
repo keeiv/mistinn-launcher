@@ -92,9 +92,28 @@ Type a player name and press **加入離線帳號** (add offline account) to pla
 
 Microsoft sign-in is written (the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI), but it opens only once Microsoft approves the launcher for the Minecraft API; until then its button is disabled. How to apply: [microsoft-login.md](microsoft-login.md) (in Chinese).
 
+## Advanced settings and world backups
+
+**進階設定與備份** (advanced settings and backups) in the footer opens:
+
+- **Memory**: empty follows the way to play; a value of your own may be from 1024 MB up to the computer's memory less 1.5 GB, and the cards then mark it as your own.
+- **Extra Java arguments**: placed after the launcher's own, so yours win where both set the same thing. Put an argument holding spaces in double quotes; each one starts with `-`.
+- **Your own Java**: the full path of a `java.exe` or `javaw.exe`; no Java is downloaded then. The wrong version will not start the game.
+- **World backups**: on by default. Before each start, the version's `saves` folder is kept as a zip, the newest 5 of them; nothing is copied when no world has changed. Any backup in the list can be put back, and the worlds there now are backed up first, so a restore can be undone too. Not while the game is running.
+
+## When the game crashes
+
+When the game does not close normally, the main page says whether it left a crash report, shows its last lines of output, and can open the report.
+
+**匯出問題回報** (export a problem report), in the crash panel and the footer, packs the launcher version, hardware, advanced settings, mod list, the last game's output, `latest.log` and the newest crash report into one zip and selects it in File Explorer. Attach that file when you report a problem. Account tokens, and anything shaped like one, are taken out first, and your user folder's path becomes `%USERPROFILE%`.
+
+## Play time and what is new
+
+Above the version picker: how long that version has been played and when it was last started. At the bottom left, the notes of the latest 霧宿：追放 releases, marking the one built into this launcher. Nothing is shown when GitHub cannot be reached.
+
 ## Where things are kept
 
-Everything lives in a `.mistinn` folder in your Windows roaming application data folder: `versions`, `libraries`, `assets`, `runtimes` (Java) and `instances` (one game folder per version).
+Everything lives in a `.mistinn` folder in your Windows roaming application data folder: `versions`, `libraries`, `assets`, `runtimes` (Java), `instances` (one game folder per version), `backups` (world backups), `reports` (exported problem reports) and `playtime.json` (play time).
 
 ## Building
 

@@ -344,8 +344,17 @@ input:focus-visible,
   font-size: 13px;
   color: var(--ink-dim);
 }
+#hardware {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-right: 16px;
+}
 .footer .links {
   display: flex;
+  flex: none;
+  white-space: nowrap;
   gap: 16px;
   align-items: center;
 }
@@ -398,4 +407,208 @@ input:focus-visible,
   color: #c7c4cc;
   user-select: text;
   white-space: pre-wrap;
+}
+
+/* the play time, at the end of the version label */
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.label-row .note {
+  font-size: 12px;
+}
+
+/* advanced settings and world backups: a sheet over the left of the scene, opened from the footer */
+.sheet {
+  position: fixed;
+  left: 28px;
+  bottom: 52px;
+  width: calc(100% - 480px);
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: rgba(21, 22, 31, 0.96);
+  border: var(--px) solid var(--line);
+  box-shadow: 0 0 0 var(--px) var(--night);
+}
+.sheet[hidden] {
+  display: none;
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sheet-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.backup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--night-2);
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.field input {
+  font-size: 14px;
+  background: var(--night);
+}
+.check {
+  font-size: 13px;
+  cursor: pointer;
+}
+.backups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.backup {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 4px 8px;
+  background: var(--night-2);
+  font-size: 13px;
+}
+.backup .size {
+  color: var(--ink-dim);
+}
+.backup .link {
+  margin-left: auto;
+  font-size: 13px;
+}
+.backup .link.armed {
+  color: var(--warn);
+}
+
+/* a game that went wrong */
+.crash {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: #2a1a1c;
+  border: var(--px) solid var(--bad);
+}
+.crash[hidden] {
+  display: none;
+}
+.crash-title {
+  margin: 0;
+  color: var(--bad);
+}
+.crash-tail {
+  margin: 0;
+  max-height: 120px;
+  overflow: auto;
+  padding: 6px;
+  background: rgba(12, 12, 18, 0.9);
+  font:
+    11px/1.35 Consolas,
+    monospace;
+  color: #c7c4cc;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.crash-tail[hidden] {
+  display: none;
+}
+
+/* what is new in the mod, over the left of the scene */
+.news {
+  position: fixed;
+  left: 40px;
+  bottom: 52px;
+  width: min(420px, calc(100% - 520px));
+  max-height: calc(100% - 200px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: rgba(21, 22, 31, 0.88);
+  border: var(--px) solid var(--line);
+  box-shadow: 0 0 0 var(--px) var(--night);
+}
+.news[hidden],
+.news-body[hidden] {
+  display: none;
+}
+.news-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.news-head .link {
+  font-size: 13px;
+}
+.news-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+.news-tabs {
+  display: flex;
+  gap: 6px;
+}
+.news-tab {
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink-dim);
+  background: var(--night-2);
+  border: var(--px) solid var(--line);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+.news-tab[aria-selected="true"] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.news-notes {
+  overflow-y: auto;
+  max-height: 220px;
+  font-size: 13px;
+  line-height: 1.5;
+  user-select: text;
+}
+.news-notes h3 {
+  margin: 8px 0 2px;
+  font-size: 14px;
+  font-weight: normal;
+  color: var(--gold-light);
+}
+.news-notes p {
+  margin: 2px 0;
+}
+.news-notes ul {
+  margin: 2px 0;
+  padding-left: 18px;
+}
+.news-notes b {
+  color: var(--salt);
+  font-weight: normal;
+  text-decoration: underline 1px var(--rust-light);
+}
+.news .link:last-child {
+  align-self: flex-start;
+  font-size: 13px;
 }

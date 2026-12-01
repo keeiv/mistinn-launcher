@@ -5,11 +5,18 @@
     "add_offline",
     "check_invite",
     "clear_skin",
+    "export_report",
+    "instance_info",
     "microsoft_finish",
     "microsoft_start",
+    "mod_news",
+    "open_crash_report",
     "open_instance",
+    "open_news",
     "play",
     "remove_account",
+    "restore_backup",
+    "save_advanced",
     "selftest_report",
     "set_skin",
     "state",
@@ -20,5 +27,17 @@
     "versions"
   ],
   "events": ["game-log", "progress", "update-progress"],
-  "data_paths": [".mistinn", "accounts.dat", "assets", "instances", "launcher.json", "libraries", "runtimes", "versions"]
+  "data_paths": [
+    ".mistinn",
+    "accounts.dat",
+    "assets",
+    "backups",
+    "instances",
+    "launcher.json",
+    "libraries",
+    "playtime.json",
+    "reports",
+    "runtimes",
+    "versions"
+  ]
 }

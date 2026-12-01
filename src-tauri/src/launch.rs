@@ -4,7 +4,8 @@ use crate::auth::Account;
 use crate::hardware::Hardware;
 use crate::net::{self, Download};
 use crate::presets::{self, Preset};
-use crate::{fabric, java, mojang, pack, paths};
+use crate::settings::{self, Advanced};
+use crate::{backup, fabric, java, mojang, pack, paths, playtime, report};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -34,6 +35,21 @@ pub struct Request {
     pub bundled: Vec<PathBuf>,
     /// A friend's room to join on start (霧宿 only).
     pub invite: Option<crate::invite::Invite>,
+    /// The player's advanced settings.
+    pub advanced: Advanced,
+}
+
+/// How a game ended.
+#[derive(Debug, Clone)]
+pub struct Outcome {
+    /// Whether the game closed normally.
+    pub success: bool,
+    /// The process's exit code, when it had one.
+    pub code: Option<i32>,
+    /// The crash report the game wrote, when it wrote one.
+    pub crash_report: Option<PathBuf>,
+    /// How long the game ran, in seconds.
+    pub seconds: u64,
 }
 
 /// The folder a version plays in: the 霧宿 version has its own, every other version one apiece.
@@ -45,13 +61,14 @@ pub fn instance_id(version: &str) -> String {
     }
 }
 
-/// Everything from download to the running game. `report` receives progress; `log` game output.
+/// Everything from download to the running game, which it waits for. `report` receives progress;
+/// `log` game output.
 pub async fn run(
     request: Request,
     hw: &Hardware,
     report: impl Fn(Progress) + Send + Sync + Clone + 'static,
     log: impl Fn(String) + Send + Sync + Clone + 'static,
-) -> Result<()> {
+) -> Result<Outcome> {
     let id = &request.version;
     let mistinn = id == MISTINN_VERSION;
     let stage = |name: &str| {
@@ -69,8 +86,14 @@ pub async fn run(
     stage("version")(0, 1);
     let version = mojang::version_json(id).await?;
 
-    let component = java::component_of(&version);
-    let java = java::ensure(&component, stage("java")).await?;
+    let java = if request.advanced.java_path.is_empty() {
+        let component = java::component_of(&version);
+        java::ensure(&component, stage("java")).await?
+    } else {
+        let own = settings::java_path(&request.advanced.java_path).map_err(anyhow::Error::msg)?;
+        log(format!("[launcher] using the player's own Java: {}", own.display()));
+        own
+    };
 
     let fabric_profile = if fabric::supports(id).await.unwrap_or(false) {
         let loader = fabric::latest_loader(id).await?;
@@ -113,6 +136,17 @@ pub async fn run(
         }
         for note in &plan.notes {
             log(format!("[launcher] {note}"));
+        }
+    }
+    if request.advanced.backups {
+        stage("backup")(0, 1);
+        let instance = instance_id(id);
+        let dir = game_dir.clone();
+        match tokio::task::spawn_blocking(move || backup::create(&instance, &dir, false)).await? {
+            Ok(Some(made)) => log(format!("[launcher] worlds backed up: {} ({} bytes)", made.name, made.size)),
+            Ok(None) => {}
+            // a failed backup is no reason to keep the player from playing
+            Err(e) => log(format!("[launcher] could not back up the worlds: {e:#}")),
         }
     }
     let options = game_dir.join("options.txt");
@@ -192,9 +226,10 @@ pub async fn run(
         out
     };
 
+    let memory_mb = request.advanced.memory_mb.unwrap_or(settings.memory_mb);
     let mut jvm: Vec<String> = vec![
-        format!("-Xmx{}M", settings.memory_mb),
-        format!("-Xms{}M", (settings.memory_mb / 2).max(1024)),
+        format!("-Xmx{memory_mb}M"),
+        format!("-Xms{}M", (memory_mb / 2).max(1024).min(memory_mb)),
         "-XX:+UseG1GC".into(),
         "-XX:+ParallelRefProcEnabled".into(),
         "-XX:MaxGCPauseMillis=200".into(),
@@ -227,6 +262,8 @@ pub async fn run(
         game.extend(profile.game_args.iter().map(|a| substitute(a)));
         main_class = profile.main_class.clone();
     }
+    // the player's own arguments come last, so they win over the launcher's
+    jvm.extend(settings::split_args(&request.advanced.jvm_args).map_err(anyhow::Error::msg)?);
     if let Some(invite) = invite {
         // straight into the friend's room once the game has loaded
         game.push("--quickPlayMultiplayer".into());
@@ -235,6 +272,9 @@ pub async fn run(
     }
 
     stage("start")(1, 1);
+    let started = std::time::SystemTime::now();
+    let instance = instance_id(id);
+    playtime::started(&instance, started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
     let mut command = tokio::process::Command::new(&java);
     command
         .args(&jvm)
@@ -266,8 +306,15 @@ pub async fn run(
         });
     }
     let status = child.wait().await?;
+    let seconds = started.elapsed().map_or(0, |d| d.as_secs());
+    playtime::add(&instance, seconds);
     log(format!("[launcher] the game exited ({status})"));
-    Ok(())
+    Ok(Outcome {
+        success: status.success(),
+        code: status.code(),
+        crash_report: report::crash_since(&game_dir, started),
+        seconds,
+    })
 }
 
 /// The modern argument list of one kind ("jvm" or "game"), with rule-gated entries resolved.

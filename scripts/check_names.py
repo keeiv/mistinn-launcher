@@ -71,7 +71,7 @@ def commands(rust: dict[str, str]) -> dict[str, list[tuple[str, bool]]]:
                 name, _, kind = raw.partition(":")
                 if INJECTED.search(kind):
                     continue
-                params.append((name.strip().lstrip("mut ").strip(), not kind.strip().startswith("Option<")))
+                params.append((name.strip().removeprefix("mut ").strip(), not kind.strip().startswith("Option<")))
             found[match.group(1)] = params
     return found
 

@@ -5,6 +5,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod auth;
+mod backup;
 mod bundled;
 mod fabric;
 mod hardware;
@@ -13,15 +14,21 @@ mod java;
 mod launch;
 mod mojang;
 mod net;
+mod news;
 mod pack;
 mod paths;
+mod playtime;
 mod presets;
+mod report;
+mod settings;
 mod skin;
 mod update;
 
 use auth::Account;
 use presets::Preset;
 use serde::Serialize;
+use settings::Advanced;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -35,7 +42,16 @@ struct AppState {
     launching: Mutex<bool>,
     /// The newer launcher found at start, if any.
     update: Mutex<Option<update::Available>>,
+    /// The last game's output, its newest lines, for a problem report.
+    output: Mutex<VecDeque<String>>,
+    /// How the last game ended, for a problem report.
+    last_exit: Mutex<Option<String>>,
+    /// The crash report the last game left, if it crashed.
+    last_crash: Mutex<Option<PathBuf>>,
 }
+
+/// How many lines of the last game's output are kept for a problem report.
+const OUTPUT_LINES: usize = 4000;
 
 /// An account as the window shows it, without its tokens.
 #[derive(Serialize)]
@@ -57,6 +73,11 @@ struct StateView {
     microsoft_ready: bool,
     mistinn_version: &'static str,
     launcher_version: &'static str,
+    /// The 霧宿 mod version built into this launcher.
+    mod_version: &'static str,
+    advanced: Advanced,
+    /// The most memory the advanced settings accept on this computer.
+    max_memory_mb: u64,
 }
 
 /// The accounts as the window shows them.
@@ -132,7 +153,18 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
         microsoft_ready: !config.msa_client_id.trim().is_empty(),
         mistinn_version: launch::MISTINN_VERSION,
         launcher_version: env!("CARGO_PKG_VERSION"),
+        mod_version: MOD_VERSION,
+        advanced: settings::load(),
+        max_memory_mb: settings::max_memory_mb(app.hardware.ram_mb),
     }
+}
+
+/// Checks and saves the advanced settings, and returns them as saved.
+#[tauri::command]
+fn save_advanced(app: tauri::State<'_, AppState>, advanced: Advanced) -> Result<Advanced, String> {
+    let advanced = settings::validate(advanced, app.hardware.ram_mb)?;
+    settings::save(&advanced).map_err(|e| format!("{e:#}"))?;
+    Ok(advanced)
 }
 
 /// Release versions, newest first, for the version picker.
@@ -214,10 +246,30 @@ fn check_invite(code: String) -> Result<InviteView, String> {
     })
 }
 
-/// Prepares and starts the game; only one launch at a time. With an invite, the 霧宿 version
-/// starts and goes straight into the friend's room.
+/// How a game ended, as the window shows it.
+#[derive(Serialize)]
+struct PlayOutcome {
+    /// Whether it went wrong: the game did not close normally, or left a crash report.
+    crashed: bool,
+    code: Option<i32>,
+    /// The file name of the crash report it left, if any.
+    crash_report: Option<String>,
+    /// How long it ran, in seconds.
+    seconds: u64,
+    /// The last lines it printed, to show with a crash.
+    tail: Vec<String>,
+}
+
+/// Prepares and starts the game and waits for it to close; only one launch at a time. With an
+/// invite, the 霧宿 version starts and goes straight into the friend's room.
 #[tauri::command]
-async fn play(app: tauri::AppHandle, version: String, preset: Preset, account: usize, invite: Option<String>) -> Result<(), String> {
+async fn play(
+    app: tauri::AppHandle,
+    version: String,
+    preset: Preset,
+    account: usize,
+    invite: Option<String>,
+) -> Result<PlayOutcome, String> {
     let invite = match invite.as_deref() {
         Some(code) => {
             let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
@@ -244,6 +296,8 @@ async fn play(app: tauri::AppHandle, version: String, preset: Preset, account: u
         }
         *busy = true;
     }
+    state.output.lock().unwrap().clear();
+    *state.last_crash.lock().unwrap() = None;
     let result = async {
         let mut chosen = state
             .accounts
@@ -266,21 +320,54 @@ async fn play(app: tauri::AppHandle, version: String, preset: Preset, account: u
             account: chosen,
             bundled: bundled_mods()?,
             invite,
+            advanced: settings::load(),
         };
         let progress_app = app.clone();
         let log_app = app.clone();
-        launch::run(
+        let outcome = launch::run(
             request,
             &state.hardware,
             move |p| {
                 let _ = progress_app.emit("progress", p);
             },
-            move |line| {
+            move |line: String| {
+                {
+                    let state = log_app.state::<AppState>();
+                    let mut output = state.output.lock().unwrap();
+                    if output.len() >= OUTPUT_LINES {
+                        output.pop_front();
+                    }
+                    output.push_back(line.clone());
+                }
                 let _ = log_app.emit("game-log", line);
             },
         )
         .await
-        .map_err(|e| format!("{e:#}"))
+        .map_err(|e| format!("{e:#}"))?;
+        let crashed = !outcome.success || outcome.crash_report.is_some();
+        *state.last_exit.lock().unwrap() = Some(format!(
+            "exit code {:?} after {} s{}",
+            outcome.code,
+            outcome.seconds,
+            if crashed { ", crashed" } else { "" }
+        ));
+        state.last_crash.lock().unwrap().clone_from(&outcome.crash_report);
+        let output = state.output.lock().unwrap();
+        Ok(PlayOutcome {
+            crashed,
+            code: outcome.code,
+            crash_report: outcome
+                .crash_report
+                .as_ref()
+                .and_then(|p| p.file_name())
+                .map(|n| n.to_string_lossy().into_owned()),
+            seconds: outcome.seconds,
+            tail: if crashed {
+                output.iter().skip(output.len().saturating_sub(12)).cloned().collect()
+            } else {
+                vec![]
+            },
+        })
     }
     .await;
     *state.launching.lock().unwrap() = false;
@@ -294,6 +381,119 @@ fn open_instance(version: String) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
         .arg(dir)
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Opens the crash report the last game left.
+#[tauri::command]
+fn open_crash_report(app: tauri::State<'_, AppState>) -> Result<(), String> {
+    let path = app.last_crash.lock().unwrap().clone().ok_or("這次沒有留下當機報告。")?;
+    report::open(&path).map_err(|e| e.to_string())
+}
+
+/// Packs a problem report for a version, shows it in the file manager and returns where it is.
+#[tauri::command]
+fn export_report(app: tauri::State<'_, AppState>, version: String) -> Result<String, String> {
+    let instance = launch::instance_id(&version);
+    let game_dir = paths::instance(&instance);
+    let notes = [
+        format!("launcher: {}", env!("CARGO_PKG_VERSION")),
+        format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
+        format!("bundled 霧宿 mod: {MOD_VERSION}"),
+        format!("game version: {version} (instance {instance})"),
+        format!("system: {} {}", std::env::consts::OS, std::env::consts::ARCH),
+        format!("hardware: {:?}", app.hardware),
+        format!("advanced settings: {:?}", settings::load()),
+        format!(
+            "last game: {}",
+            app.last_exit
+                .lock()
+                .unwrap()
+                .clone()
+                .unwrap_or_else(|| "not started in this session".into())
+        ),
+        format!("mods: {}", report::mod_files(&game_dir).join(", ")),
+    ]
+    .join("\n");
+    // the tokens of Microsoft accounts must never leave the computer, even if a log printed one
+    let secrets: Vec<String> = app
+        .accounts
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|a| match a {
+            Account::Microsoft {
+                access_token,
+                refresh_token,
+                ..
+            } => Some([access_token.clone(), refresh_token.clone()]),
+            Account::Offline { .. } => None,
+        })
+        .flatten()
+        .collect();
+    let output: Vec<String> = app.output.lock().unwrap().iter().cloned().collect();
+    let path = report::export(&notes, &output, &game_dir, &secrets).map_err(|e| format!("{e:#}"))?;
+    let _ = report::reveal(&path);
+    Ok(path.display().to_string())
+}
+
+/// What the window shows about one version's folder: time played and the world backups.
+#[derive(Serialize)]
+struct InstanceInfo {
+    played_seconds: u64,
+    last_played: u64,
+    backups: Vec<backup::Backup>,
+}
+
+/// Time played and world backups of a version.
+#[tauri::command]
+fn instance_info(version: String) -> InstanceInfo {
+    let instance = launch::instance_id(&version);
+    let played = playtime::get(&instance);
+    InstanceInfo {
+        played_seconds: played.seconds,
+        last_played: played.last_played,
+        backups: backup::list(&instance),
+    }
+}
+
+/// Puts a world backup back for a version; not while a game is starting or running.
+#[tauri::command]
+async fn restore_backup(app: tauri::AppHandle, version: String, name: String) -> Result<InstanceInfo, String> {
+    let state = app.state::<AppState>();
+    {
+        let mut busy = state.launching.lock().unwrap();
+        if *busy {
+            return Err("遊戲正在執行，請先關閉遊戲再還原。".into());
+        }
+        *busy = true;
+    }
+    let instance = launch::instance_id(&version);
+    let game_dir = paths::instance(&instance);
+    let result = tokio::task::spawn_blocking(move || backup::restore(&instance, &game_dir, &name))
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|r| r.map_err(|e| format!("{e:#}")));
+    *state.launching.lock().unwrap() = false;
+    result.map(|()| instance_info(version))
+}
+
+/// The mod's latest releases for the news card; empty when GitHub cannot be reached.
+#[tauri::command]
+async fn mod_news() -> Vec<news::Item> {
+    news::fetch().await
+}
+
+/// Opens one of the mod's release pages in the browser.
+#[tauri::command]
+fn open_news(url: String) -> Result<(), String> {
+    if !news::is_release_page(&url) {
+        return Err("only the mod's release pages open from here".into());
+    }
+    std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
+        .arg(url)
         .spawn()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -374,13 +574,18 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
     println!("hardware: {hw:?}");
     println!("settings: {:?}", presets::settings(preset, &hw));
     let runtime = tokio::runtime::Runtime::new()?;
-    runtime.block_on(launch::run(
+    let outcome = runtime.block_on(launch::run(
         launch::Request {
             version,
             preset,
             account,
             bundled,
             invite: args.get(7).and_then(|code| invite::parse(code)),
+            // the launcher's own choices only, whatever this computer's player has set
+            advanced: Advanced {
+                backups: false,
+                ..Advanced::default()
+            },
         },
         &hw,
         |p| {
@@ -389,7 +594,9 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
             }
         },
         |line| println!("{line}"),
-    ))
+    ))?;
+    println!("game ended: {outcome:?}");
+    Ok(())
 }
 
 /// Asks once, at start, whether a newer launcher is out, and keeps the answer for the update window.
@@ -525,6 +732,9 @@ fn main() {
             accounts: Mutex::new(auth::load()),
             launching: Mutex::new(false),
             update: Mutex::new(None),
+            output: Mutex::new(VecDeque::new()),
+            last_exit: Mutex::new(None),
+            last_crash: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
             state,
@@ -542,7 +752,14 @@ fn main() {
             update_info,
             update_open,
             update_apply,
-            selftest_report
+            selftest_report,
+            save_advanced,
+            open_crash_report,
+            export_report,
+            instance_info,
+            restore_backup,
+            mod_news,
+            open_news
         ])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
