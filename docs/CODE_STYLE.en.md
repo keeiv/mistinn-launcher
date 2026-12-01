@@ -18,7 +18,7 @@ Every rule a tool can check is checked by CI; what no tool can see (whether a co
 | Indenting, line ends, control characters                                   | Checkstyle, `config/names/check_names.py` | `scripts/check_names.py`             |
 | Formatting                                                                 | Checkstyle                                | rustfmt, Prettier                    |
 | Comments: spacing, TODO, `/* */`, doc comments                             | Checkstyle                                | `scripts/check_comments.py`, Clippy  |
-| Comments: no full stop on line comments, British spelling, no first person | in review (not yet checked by a tool)     | `scripts/check_comments.py`          |
+| Comments: no full stop on line comments, British spelling, no first person | Checkstyle                                | `scripts/check_comments.py`          |
 | Locked names                                                               | `config/names/locked.json`                | `scripts/locked-names.json`          |
 | AI disclosure, co-authors, art review                                      | `.github/workflows/contribution.yml`      | `.github/workflows/contribution.yml` |
 

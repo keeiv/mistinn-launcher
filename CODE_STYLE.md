@@ -18,7 +18,7 @@
 | 縮排、行尾、控制字元                         | Checkstyle、`config/names/check_names.py` | `scripts/check_names.py`             |
 | 排版                                         | Checkstyle                                | rustfmt、Prettier                    |
 | 註解：空格、TODO、`/* */`、文件註解          | Checkstyle                                | `scripts/check_comments.py`、Clippy  |
-| 註解：行註解不加句號、英式拼字、不用第一人稱 | 審查時看（尚未自動檢查）                  | `scripts/check_comments.py`          |
+| 註解：行註解不加句號、英式拼字、不用第一人稱 | Checkstyle                                | `scripts/check_comments.py`          |
 | 名稱鎖定                                     | `config/names/locked.json`                | `scripts/locked-names.json`          |
 | AI 標註、共同作者、美術審查                  | `.github/workflows/contribution.yml`      | `.github/workflows/contribution.yml` |
 
