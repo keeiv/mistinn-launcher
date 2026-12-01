@@ -17,6 +17,19 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 /// The game version 霧宿：追放 is made for.
 pub const MISTINN_VERSION: &str = "26.3";
 
+/// The garbage collector the game runs with unless the player picks another: G1 tuned as the official launcher ships
+/// it. A younger generation and a 50 ms pause target give more frequent but shorter collections, which the player
+/// feels less than the rare long ones a 200 ms target allows.
+const G1_ARGS: [&str; 7] = [
+	"-XX:+UnlockExperimentalVMOptions",
+	"-XX:+UseG1GC",
+	"-XX:G1NewSizePercent=20",
+	"-XX:G1ReservePercent=20",
+	"-XX:MaxGCPauseMillis=50",
+	"-XX:G1HeapRegionSize=32M",
+	"-XX:+ParallelRefProcEnabled",
+];
+
 /// How far a launch has got, sent to the window as it goes.
 #[derive(Debug, Clone, Serialize)]
 pub struct Progress {
@@ -227,14 +240,16 @@ pub async fn run(
 	};
 
 	let memory_mb = request.advanced.memory_mb.unwrap_or(settings.memory_mb);
+	let own = settings::split_args(&request.advanced.jvm_args).map_err(anyhow::Error::msg)?;
 	let mut jvm: Vec<String> = vec![
 		format!("-Xmx{memory_mb}M"),
 		format!("-Xms{}M", (memory_mb / 2).max(1024).min(memory_mb)),
-		"-XX:+UseG1GC".into(),
-		"-XX:+ParallelRefProcEnabled".into(),
-		"-XX:MaxGCPauseMillis=200".into(),
-		"-Dfile.encoding=UTF-8".into(),
 	];
+	// a collector the player picks replaces the launcher's: the JVM will not start with two
+	if !own.iter().any(|arg| chooses_collector(arg)) {
+		jvm.extend(G1_ARGS.iter().map(ToString::to_string));
+	}
+	jvm.push("-Dfile.encoding=UTF-8".into());
 	if let Some((_, argument)) = &logging {
 		jvm.push(argument.clone());
 	}
@@ -263,7 +278,7 @@ pub async fn run(
 		main_class = profile.main_class.clone();
 	}
 	// the player's own arguments come last, so they win over the launcher's
-	jvm.extend(settings::split_args(&request.advanced.jvm_args).map_err(anyhow::Error::msg)?);
+	jvm.extend(own);
 	if let Some(invite) = invite {
 		// straight into the friend's room once the game has loaded
 		game.push("--quickPlayMultiplayer".into());
@@ -382,6 +397,11 @@ fn unpack_natives(jars: &[PathBuf], into: &Path) -> Result<()> {
 	Ok(())
 }
 
+/// Whether a JVM argument picks a garbage collector (`-XX:+UseZGC`, `-XX:+UseShenandoahGC` and the like).
+fn chooses_collector(arg: &str) -> bool {
+	arg.starts_with("-XX:+Use") && arg.ends_with("GC")
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -395,5 +415,15 @@ mod tests {
 		let j = artifact_key(&lib.join("org/lwjgl/lwjgl/3.4.3/lwjgl-3.4.3.jar"));
 		assert_eq!(a, b);
 		assert_ne!(n, j);
+	}
+
+	#[test]
+	fn a_collector_the_player_picks_is_told_apart() {
+		assert!(chooses_collector("-XX:+UseZGC"));
+		assert!(chooses_collector("-XX:+UseShenandoahGC"));
+		assert!(chooses_collector("-XX:+UseG1GC"));
+		assert!(!chooses_collector("-XX:+UseStringDeduplication"));
+		assert!(!chooses_collector("-XX:MaxGCPauseMillis=50"));
+		assert!(!chooses_collector("-Xmx4G"));
 	}
 }
