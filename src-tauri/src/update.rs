@@ -4,8 +4,10 @@
 //! offers the update quietly, and the update window downloads the new build, checks it against the
 //! SHA-256 GitHub records for it, swaps it in for the running one and starts it.
 //!
-//! A build made outside the release workflow knows no release and never offers an update. Only
-//! releases of this repository are accepted, by exact tag form, file name and download address.
+//! A build made outside the release workflow has no tag of its own; it stands for the release its
+//! launcher and bundled mod versions name, so it is still offered a newer release. Only a release
+//! newer than the running build is offered, never an older one, and only releases of this
+//! repository are accepted, by exact tag form, file name and download address.
 
 use crate::net;
 use anyhow::{bail, Context, Result};
@@ -25,6 +27,16 @@ const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 pub const BUILD_TAG: Option<&str> = option_env!("MISTINN_RELEASE_TAG");
 /// The source commit this build was made from, set by the release workflow.
 pub const BUILD_COMMIT: Option<&str> = option_env!("MISTINN_BUILD_COMMIT");
+
+/// The release the running build stands for, and its source commit (empty when unknown): the
+/// workflow's tag, or for any other build the tag its launcher and bundled mod versions name.
+pub fn current() -> (String, String) {
+	let tag = BUILD_TAG.map_or_else(
+		|| format!("v{}-mod.{}", env!("CARGO_PKG_VERSION"), env!("MISTINN_MOD_VERSION")),
+		str::to_string,
+	);
+	(tag, BUILD_COMMIT.unwrap_or_default().to_string())
+}
 
 /// One downloadable build in a release, with the SHA-256 GitHub records for it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,18 +91,26 @@ struct ReleaseAsset {
 }
 
 /// Whether `tag` has the launcher's release form, `v<launcher>-mod.<mod>`, each a plain x.y.z.
-pub fn valid_tag(tag: &str) -> bool {
-	let Some(rest) = tag.strip_prefix('v') else { return false };
-	let Some((launcher, module)) = rest.split_once("-mod.") else {
-		return false;
-	};
-	[launcher, module].iter().all(|version| {
+#[cfg(test)]
+fn valid_tag(tag: &str) -> bool {
+	versions(tag).is_some()
+}
+
+/// The launcher and mod versions a tag of the release form names, each as x.y.z numbers.
+fn versions(tag: &str) -> Option<([u32; 3], [u32; 3])> {
+	let (launcher, module) = tag.strip_prefix('v')?.split_once("-mod.")?;
+	let parse = |version: &str| -> Option<[u32; 3]> {
 		let parts: Vec<&str> = version.split('.').collect();
-		parts.len() == 3
-			&& parts
+		if parts.len() != 3
+			|| !parts
 				.iter()
 				.all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
-	})
+		{
+			return None;
+		}
+		Some([parts[0].parse().ok()?, parts[1].parse().ok()?, parts[2].parse().ok()?])
+	};
+	Some((parse(launcher)?, parse(module)?))
 }
 
 /// Whether `text` is a full commit id: 40 lowercase hex digits.
@@ -121,15 +141,19 @@ fn asset(release: &Release, suffix: &str) -> Option<Asset> {
 	})
 }
 
-/// What `release` offers a build made from `current_tag` at `current_commit`: nothing when it is the
-/// same release, not a published release of the expected form, or has no build to install. The tag
-/// names both the launcher and the mod it carries, so a new mod release under the same launcher
-/// source is an update too; the commits are shown so the player sees what changed.
+/// What `release` offers a build made from `current_tag` at `current_commit`: nothing when it is not
+/// newer, not a published release of the expected form, or has no build to install. The tag names
+/// both the launcher and the mod it carries, so a new mod release under the same launcher is an
+/// update too; the launcher's version counts first. The commits are shown so the player sees what
+/// changed.
 pub fn compare(release: &Release, current_tag: &str, current_commit: &str) -> Option<Available> {
-	if release.draft || release.prerelease || !valid_tag(&release.tag_name) || !valid_commit(&release.target_commitish) {
+	if release.draft || release.prerelease || !valid_commit(&release.target_commitish) {
 		return None;
 	}
-	if release.tag_name == current_tag {
+	let (Some(offered), Some(running)) = (versions(&release.tag_name), versions(current_tag)) else {
+		return None;
+	};
+	if offered <= running {
 		return None;
 	}
 	Some(Available {
@@ -143,10 +167,10 @@ pub fn compare(release: &Release, current_tag: &str, current_commit: &str) -> Op
 	})
 }
 
-/// Asks GitHub whether a newer release is out. Quiet on every failure (offline, rate-limited, a build
-/// made outside the release workflow): no answer simply means no update is offered.
+/// Asks GitHub whether a newer release is out. Quiet on every failure (offline, rate-limited): no
+/// answer simply means no update is offered.
 pub async fn check() -> Option<Available> {
-	let (tag, commit) = (BUILD_TAG?, BUILD_COMMIT?);
+	let (tag, commit) = current();
 	let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
 	let response = net::client()
 		.get(&url)
@@ -159,7 +183,7 @@ pub async fn check() -> Option<Available> {
 		return None;
 	}
 	let release: Release = response.json().await.ok()?;
-	compare(&release, tag, commit)
+	compare(&release, &tag, &commit)
 }
 
 /// Downloads `asset` to `to`, reporting (done, total) bytes, and keeps it only when its SHA-256
@@ -304,6 +328,23 @@ mod tests {
 	fn a_new_mod_under_the_same_launcher_source_is_offered() {
 		let offer = compare(&release("v0.1.0-mod.0.1.1", OTHER), "v0.1.0-mod.0.1.0", OTHER).unwrap();
 		assert_eq!(offer.commit, offer.current_commit);
+	}
+
+	#[test]
+	fn an_older_release_is_not_offered() {
+		assert_eq!(compare(&release("v0.1.1-mod.0.1.0", COMMIT), "v0.1.2-mod.0.1.0", OTHER), None);
+		assert_eq!(compare(&release("v0.1.1-mod.0.1.0", COMMIT), "v0.1.1-mod.0.1.3", OTHER), None);
+	}
+
+	#[test]
+	fn a_build_without_a_commit_is_still_offered_a_newer_release() {
+		let offer = compare(&release("v0.1.5-mod.0.1.15", COMMIT), "v0.1.2-mod.0.1.4", "").unwrap();
+		assert_eq!(offer.current_commit, "");
+	}
+
+	#[test]
+	fn the_running_build_stands_for_a_release() {
+		assert!(valid_tag(&current().0));
 	}
 
 	#[test]
