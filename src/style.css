@@ -638,7 +638,7 @@ body[data-edition="frostsilver"] .title .mark.frostsilver {
 	font-size: 14px;
 	line-height: 1.6;
 }
-body[data-edition="frostsilver"] #join,
+body[data-edition="frostsilver"] .version-block,
 body[data-edition="frostsilver"] .news {
 	display: none;
 }

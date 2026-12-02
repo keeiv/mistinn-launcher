@@ -45,11 +45,6 @@ export function edition() {
 	return current;
 }
 
-/** Whether the chosen edition can be played from here yet: the frostsilver one has no release to install. */
-export function playable() {
-	return current !== "frostsilver";
-}
-
 /** Sets up the rail and the moving air; `changed` runs whenever the edition is switched. */
 export async function initEditions(changed) {
 	canvas = document.getElementById("ambience");

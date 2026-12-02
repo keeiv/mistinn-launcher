@@ -3,7 +3,7 @@
  * browser (design checks), a small stand-in answers with sample data.
  */
 
-import { initEditions, playable } from "./editions.js";
+import { edition, initEditions } from "./editions.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : mockInvoke;
@@ -100,7 +100,7 @@ function renderAccounts(list) {
 		});
 		box.append(row);
 	});
-	$("play").disabled = !list.length || !playable();
+	$("play").disabled = !list.length;
 	const chosen = list[account];
 	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
 	drawFace($("account-face"), chosen ? chosen.skin : null);
@@ -523,8 +523,10 @@ async function play(invite) {
 	$("progress").hidden = false;
 	$("progress-text").textContent = "準備中…";
 	try {
-		const version = invite ? state.mistinn_version : $("version").value;
-		const outcome = await invoke("play", { version, preset, account, invite: invite || null });
+		// the frostsilver edition plays the 霧宿 version only, on NeoForge
+		const frost = edition() === "frostsilver";
+		const version = invite || frost ? state.mistinn_version : $("version").value;
+		const outcome = await invoke("play", { version, preset, account, invite: invite || null, edition: edition() });
 		if (outcome && outcome.crashed) {
 			$("progress").hidden = true;
 			showCrash(outcome);
@@ -535,7 +537,7 @@ async function play(invite) {
 		showError(String(e));
 		$("progress").hidden = true;
 	} finally {
-		$("play").disabled = !playable();
+		$("play").disabled = false;
 		checkInvite();
 		loadInstance();
 	}
@@ -584,12 +586,6 @@ async function microsoftLogin() {
 	}
 }
 
-/** The play button follows the edition: the frostsilver one cannot be started from here yet. */
-function editionChanged() {
-	$("play").disabled = !accounts.length || !playable();
-	$("play-text").textContent = playable() ? "出發" : "尚未開放";
-}
-
 /** Opens or closes the game settings card. */
 function setSettingsOpen(open) {
 	$("settings").hidden = !open;
@@ -631,7 +627,7 @@ function wireWindow() {
 
 /** Loads the launcher's state and wires up the window. */
 async function main() {
-	initEditions(editionChanged);
+	initEditions(null);
 	wireWindow();
 	state = await invoke("state");
 	preset = state.recommended;
