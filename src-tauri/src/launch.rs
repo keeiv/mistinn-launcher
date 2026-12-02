@@ -5,7 +5,7 @@ use crate::hardware::Hardware;
 use crate::net::{self, Download};
 use crate::presets::{self, Preset};
 use crate::settings::{self, Advanced};
-use crate::{backup, fabric, java, mojang, pack, paths, playtime, report};
+use crate::{backup, fabric, java, mojang, neoforge, pack, paths, playtime, report};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -42,6 +42,8 @@ pub struct Progress {
 /// launcher.
 pub struct Request {
 	pub version: String,
+	/// Which edition of 霧宿 to play: the gilded (Fabric) one or the frostsilver (`NeoForge`) one.
+	pub edition: Edition,
 	pub preset: Preset,
 	pub account: Account,
 	/// The 霧宿 mod jars shipped with the launcher.
@@ -65,6 +67,25 @@ pub struct Outcome {
 	pub seconds: u64,
 }
 
+/// The two editions of 霧宿: 鎏金, gilded, on Fabric, and 霜銀, frostsilver, on `NeoForge`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Edition {
+	#[default]
+	Gilded,
+	Frostsilver,
+}
+
+/// The folder an edition of a version plays in: the frostsilver edition keeps its own worlds apart
+/// from the gilded one's, the two editions saving differently.
+pub fn instance_for(version: &str, edition: Edition) -> String {
+	if edition == Edition::Frostsilver && version == MISTINN_VERSION {
+		"mistinn-frostsilver".to_string()
+	} else {
+		instance_id(version)
+	}
+}
+
 /// The folder a version plays in: the 霧宿 version has its own, every other version one apiece.
 pub fn instance_id(version: &str) -> String {
 	if version == MISTINN_VERSION {
@@ -84,6 +105,10 @@ pub async fn run(
 ) -> Result<Outcome> {
 	let id = &request.version;
 	let mistinn = id == MISTINN_VERSION;
+	let frost = request.edition == Edition::Frostsilver;
+	if frost && !mistinn {
+		anyhow::bail!("霧宿：追放-霜銀 plays on {MISTINN_VERSION} only");
+	}
 	let stage = |name: &str| {
 		let report = report.clone();
 		let name = name.to_string();
@@ -108,7 +133,14 @@ pub async fn run(
 		own
 	};
 
-	let fabric_profile = if fabric::supports(id).await.unwrap_or(false) {
+	// the loader on top of vanilla: NeoForge for the frostsilver edition (installed once with its
+	// own installer), Fabric for everything else that Fabric supports
+	let loader_profile = if frost {
+		stage("loader")(0, 1);
+		neoforge::ensure(&java, log.clone()).await?;
+		stage("loader")(1, 1);
+		Some(neoforge::profile()?)
+	} else if fabric::supports(id).await.unwrap_or(false) {
 		let loader = fabric::latest_loader(id).await?;
 		Some(fabric::profile(id, &loader).await?)
 	} else {
@@ -123,7 +155,7 @@ pub async fn run(
 	if let Some((file, _)) = &logging {
 		downloads.push(file.clone());
 	}
-	if let Some(profile) = &fabric_profile {
+	if let Some(profile) = &loader_profile {
 		downloads.extend(profile.libraries.iter().cloned());
 	}
 	net::fetch_all(downloads, stage("libraries")).await?;
@@ -131,10 +163,19 @@ pub async fn run(
 	let (asset_index, asset_downloads) = mojang::assets(&version).await?;
 	net::fetch_all(asset_downloads, stage("assets")).await?;
 
-	let game_dir = paths::instance(&instance_id(id));
+	let game_dir = paths::instance(&instance_for(id, request.edition));
 	std::fs::create_dir_all(&game_dir)?;
 	let settings = presets::settings(request.preset, hw);
-	if fabric_profile.is_some() {
+	if frost {
+		// the frostsilver mod, of the same version as the gilded one built in, from its release
+		stage("mods")(0, 1);
+		let cache = game_dir.join(".mistinn-mods");
+		std::fs::create_dir_all(&cache)?;
+		let jar = neoforge::mod_jar(env!("MISTINN_MOD_VERSION"), &cache).await?;
+		neoforge::install_mod(&jar, &game_dir)?;
+		neoforge::no_early_window(&game_dir)?;
+		stage("mods")(1, 1);
+	} else if loader_profile.is_some() {
 		stage("mods")(0, 1);
 		let bundled: Vec<PathBuf> = if mistinn { request.bundled.clone() } else { vec![] };
 		let cache = game_dir.join(".mistinn-mods");
@@ -153,7 +194,7 @@ pub async fn run(
 	}
 	if request.advanced.backups {
 		stage("backup")(0, 1);
-		let instance = instance_id(id);
+		let instance = instance_for(id, request.edition);
 		let dir = game_dir.clone();
 		match tokio::task::spawn_blocking(move || backup::create(&instance, &dir, false)).await? {
 			Ok(Some(made)) => log(format!("[launcher] worlds backed up: {} ({} bytes)", made.name, made.size)),
@@ -181,10 +222,10 @@ pub async fn run(
 	let natives = paths::versions().join(id).join("natives");
 	unpack_natives(&libs.natives, &natives)?;
 
-	// classpath: Fabric's libraries win over vanilla ones of the same artifact
+	// classpath: the loader's libraries win over vanilla ones of the same artifact
 	let mut classpath: Vec<PathBuf> = vec![];
 	let mut placed: HashSet<String> = HashSet::new();
-	if let Some(profile) = &fabric_profile {
+	if let Some(profile) = &loader_profile {
 		for lib in &profile.libraries {
 			placed.insert(artifact_key(&lib.path));
 			classpath.push(lib.path.clone());
@@ -272,7 +313,7 @@ pub async fn run(
 		}
 	}
 	let mut main_class = version.get("mainClass").and_then(|m| m.as_str()).unwrap_or_default().to_string();
-	if let Some(profile) = &fabric_profile {
+	if let Some(profile) = &loader_profile {
 		jvm.extend(profile.jvm_args.iter().map(|a| substitute(a)));
 		game.extend(profile.game_args.iter().map(|a| substitute(a)));
 		main_class = profile.main_class.clone();
@@ -288,7 +329,7 @@ pub async fn run(
 
 	stage("start")(1, 1);
 	let started = std::time::SystemTime::now();
-	let instance = instance_id(id);
+	let instance = instance_for(id, request.edition);
 	playtime::started(&instance, started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
 	let mut command = tokio::process::Command::new(&java);
 	command

@@ -13,6 +13,7 @@ mod invite;
 mod java;
 mod launch;
 mod mojang;
+mod neoforge;
 mod net;
 mod news;
 mod pack;
@@ -269,7 +270,9 @@ async fn play(
 	preset: Preset,
 	account: usize,
 	invite: Option<String>,
+	edition: Option<launch::Edition>,
 ) -> Result<PlayOutcome, String> {
+	let edition = edition.unwrap_or_default();
 	let invite = match invite.as_deref() {
 		Some(code) => {
 			let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
@@ -316,6 +319,7 @@ async fn play(
 		}
 		let request = launch::Request {
 			version,
+			edition,
 			preset,
 			account: chosen,
 			bundled: bundled_mods()?,
@@ -577,6 +581,12 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 	let outcome = runtime.block_on(launch::run(
 		launch::Request {
 			version,
+			// MISTINN_EDITION=frostsilver plays the frostsilver edition (NeoForge) instead
+			edition: if std::env::var("MISTINN_EDITION").is_ok_and(|e| e == "frostsilver") {
+				launch::Edition::Frostsilver
+			} else {
+				launch::Edition::Gilded
+			},
 			preset,
 			account,
 			bundled,
