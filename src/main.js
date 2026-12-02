@@ -3,6 +3,8 @@
  * browser (design checks), a small stand-in answers with sample data.
  */
 
+import { initEditions, playable } from "./editions.js";
+
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : mockInvoke;
 const listen = tauri ? tauri.event.listen : () => Promise.resolve();
@@ -98,7 +100,10 @@ function renderAccounts(list) {
 		});
 		box.append(row);
 	});
-	$("play").disabled = !list.length;
+	$("play").disabled = !list.length || !playable();
+	const chosen = list[account];
+	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
+	drawFace($("account-face"), chosen ? chosen.skin : null);
 }
 
 // ── Offline skins ─────────────────────────────────────────────────────
@@ -530,7 +535,7 @@ async function play(invite) {
 		showError(String(e));
 		$("progress").hidden = true;
 	} finally {
-		$("play").disabled = false;
+		$("play").disabled = !playable();
 		checkInvite();
 		loadInstance();
 	}
@@ -579,8 +584,55 @@ async function microsoftLogin() {
 	}
 }
 
+/** The play button follows the edition: the frostsilver one cannot be started from here yet. */
+function editionChanged() {
+	$("play").disabled = !accounts.length || !playable();
+	$("play-text").textContent = playable() ? "出發" : "尚未開放";
+}
+
+/** Opens or closes the game settings card. */
+function setSettingsOpen(open) {
+	$("settings").hidden = !open;
+	if (open) $("more-menu").hidden = true;
+}
+
+/** Opens or closes the menu by the play button. */
+function setMenuOpen(open) {
+	$("more-menu").hidden = !open;
+	$("more").setAttribute("aria-expanded", String(open));
+}
+
+/** The window's own buttons, the frame being drawn by the page: minimise and close. */
+function wireWindow() {
+	const win = tauri ? tauri.window.getCurrentWindow() : null;
+	$("win-min").addEventListener("click", () => win && win.minimize());
+	$("win-close").addEventListener("click", () => (win ? win.close() : window.close()));
+	$("open-settings").addEventListener("click", () => setSettingsOpen($("settings").hidden));
+	$("account-pill").addEventListener("click", () => setSettingsOpen(true));
+	$("menu-settings").addEventListener("click", () => setSettingsOpen(true));
+	$("settings-close").addEventListener("click", () => setSettingsOpen(false));
+	$("settings").addEventListener("click", (e) => {
+		if (e.target === $("settings")) setSettingsOpen(false);
+	});
+	$("more").addEventListener("click", (e) => {
+		e.stopPropagation();
+		setMenuOpen($("more-menu").hidden);
+	});
+	$("more-menu").addEventListener("click", () => setMenuOpen(false));
+	document.addEventListener("click", (e) => {
+		if (!$("more-menu").hidden && !$("more-menu").contains(e.target)) setMenuOpen(false);
+	});
+	document.addEventListener("keydown", (e) => {
+		if (e.key !== "Escape") return;
+		setMenuOpen(false);
+		setSettingsOpen(false);
+	});
+}
+
 /** Loads the launcher's state and wires up the window. */
 async function main() {
+	initEditions(editionChanged);
+	wireWindow();
 	state = await invoke("state");
 	preset = state.recommended;
 	const hw = state.hardware;
