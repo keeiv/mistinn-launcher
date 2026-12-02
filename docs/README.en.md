@@ -25,7 +25,9 @@
 
 Press **出發** (Go) and it downloads the game, Java, Fabric, Mistinn: Exile and a full set of performance mods, and tunes the settings to your computer.
 
-![The launcher: on the left the Mist Inn at night in the fog, its windows lit, a hunter walking up the path to its door and Rust Anchor's chain hanging in the distance; on the right the game version, the three ways to play, the accounts and the Go button](images/launcher.png)
+![The launcher: a rail on the left with the two editions' bells, Gilded chosen; behind, a shore at dusk in the fog with a golden bell hung at the end of a stone pier and a lit lighthouse beyond, golden motes drifting; at the top right the account and the settings, minimise and close buttons, right of centre the Mistinn: Exile wordmark, what is new at the lower left, and the Go button and its menu at the lower right](images/launcher.png)
+
+The rail on the left switches between Mistinn's two editions: **Mistinn: Exile - Gilded** (Fabric) and **Mistinn: Exile - Frostsilver** (NeoForge). Each has its own picture, its lights flickering and its bell's toll rippling out over the water; golden motes drift over the Gilded one, snow falls on the Frostsilver one. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings". Frostsilver is not out yet; once it is, it installs from here.
 
 The launcher's own interface is in Traditional Chinese.
 
