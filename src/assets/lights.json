@@ -1,0 +1,62 @@
+{
+  "gilded": [
+    {
+      "x": 102,
+      "y": 112,
+      "r": 12,
+      "color": "#ffc47a",
+      "kind": "lighthouse"
+    },
+    {
+      "x": 89,
+      "y": 152,
+      "r": 4,
+      "color": "#d9a36a",
+      "kind": "window"
+    },
+    {
+      "x": 196,
+      "y": 158,
+      "r": 12,
+      "color": "#ffc477",
+      "kind": "bell"
+    },
+    {
+      "x": 231,
+      "y": 169,
+      "r": 7,
+      "color": "#e6a15e",
+      "kind": "lamp"
+    },
+    {
+      "x": 132,
+      "y": 202,
+      "r": 10,
+      "color": "#e6a15e",
+      "kind": "lamp"
+    }
+  ],
+  "frostsilver": [
+    {
+      "x": 201,
+      "y": 157,
+      "r": 12,
+      "color": "#bbebf5",
+      "kind": "bell"
+    },
+    {
+      "x": 197,
+      "y": 169,
+      "r": 4,
+      "color": "#c6eef2",
+      "kind": "bell"
+    },
+    {
+      "x": 157,
+      "y": 184,
+      "r": 7,
+      "color": "#a0dbea",
+      "kind": "lamp"
+    }
+  ]
+}

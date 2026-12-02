@@ -1,6 +1,9 @@
 /*
- * 霧宿啟動器: pixel UI over the Mist Inn in the fog. Colours come from the mod's palette:
- * night sky, rust, salt and the gold of the bells.
+ * 霧宿啟動器: pixel UI over the shore in the fog, laid out as a game launcher: a rail with the
+ * two editions, 鎏金 (gilded) and 霜銀 (frostsilver), on the left; the chosen one's picture filling
+ * the rest, its wordmark over it, what is new at the lower left and the button to set out at the
+ * lower right. The edition sets the picture and the accent the controls take (body[data-edition]).
+ * Colours come from the mod's palette: night sky, rust, salt and the metal of the bells.
  */
 @font-face {
 	font-family: "Fusion Pixel";
@@ -21,7 +24,16 @@
 	--warn: #e8a25a;
 	--bad: #e5484d;
 	--px: 2px;
+	--accent: var(--gold);
+	--accent-light: var(--gold-light);
+	--accent-ink: #2a1d08;
 	color-scheme: dark;
+}
+
+body[data-edition="frostsilver"] {
+	--accent: #b9d3e6;
+	--accent-light: #dceaf4;
+	--accent-ink: #13202b;
 }
 
 * {
@@ -41,13 +53,6 @@ body {
 	user-select: none;
 }
 
-.scene {
-	position: fixed;
-	inset: 0;
-	background: url("assets/scene.png") center / cover no-repeat;
-	image-rendering: pixelated;
-}
-
 /* a pixel frame: square corners cut by one pixel step */
 .panel,
 .code,
@@ -61,46 +66,671 @@ input,
 		inset var(--px) var(--px) 0 rgba(255, 255, 255, 0.06);
 }
 
+/* ── The window: a rail of editions on the left, and the edition's picture filling the rest ── */
+body {
+	display: flex;
+	gap: 10px;
+	padding: 10px;
+	background: #0b0b10;
+}
+
+.rail {
+	flex: none;
+	width: 72px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 18px 0 14px;
+	background: #14141c;
+	border-radius: 14px;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.rail-logo {
+	width: 34px;
+	height: 34px;
+	image-rendering: pixelated;
+	opacity: 0.9;
+}
+.games {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 30px;
+}
+.rail-version {
+	font-size: 11px;
+	color: var(--ink-dim);
+}
+
+.game {
+	position: relative;
+	width: 54px;
+	height: 54px;
+	display: grid;
+	place-items: center;
+	font: inherit;
+	font-size: 11px;
+	color: var(--ink-dim);
+	background: rgba(255, 255, 255, 0.04);
+	border: 2px solid rgba(255, 255, 255, 0.08);
+	border-radius: 12px;
+	cursor: pointer;
+	transition:
+		border-color 0.2s ease,
+		background 0.2s ease;
+}
+.game span {
+	position: absolute;
+	bottom: -17px;
+	white-space: nowrap;
+}
+.game img {
+	width: 34px;
+	height: 34px;
+	image-rendering: pixelated;
+	filter: grayscale(0.75) brightness(0.7);
+	transition:
+		filter 0.2s ease,
+		transform 0.2s ease;
+}
+.game:hover img {
+	filter: none;
+	transform: translateY(-1px);
+}
+.game[aria-pressed="true"] {
+	color: var(--accent-light);
+	background: rgba(255, 255, 255, 0.08);
+	border-color: var(--accent);
+	box-shadow: 0 0 14px -2px var(--accent);
+}
+.game[aria-pressed="true"] img {
+	filter: drop-shadow(0 0 4px var(--accent));
+	animation: toll 3.2s ease-in-out infinite;
+}
+.game:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+/* the chosen bell sways now and then, as if rung */
+@keyframes toll {
+	0%,
+	70%,
+	100% {
+		transform: rotate(0);
+	}
+	76% {
+		transform: rotate(-10deg);
+	}
+	84% {
+		transform: rotate(8deg);
+	}
+	92% {
+		transform: rotate(-3deg);
+	}
+}
+
+.stage-card {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	border-radius: 14px;
+	border: 1px solid rgba(255, 255, 255, 0.06);
+	background: var(--night);
+}
+
+/* the picture, its lights and what moves in it drift a little together, as if seen from a boat */
+.scene {
+	position: absolute;
+	inset: 0;
+	overflow: hidden;
+}
+.stage {
+	position: absolute;
+	inset: -2%;
+	animation: breathe 24s ease-in-out infinite alternate;
+}
+/* each edition's picture; the chosen one fades in over the other */
+.backdrop {
+	position: absolute;
+	inset: 0;
+	background: center / cover no-repeat;
+	image-rendering: pixelated;
+	opacity: 0;
+	transition: opacity 0.9s ease;
+}
+.backdrop.gilded {
+	background-image: url("assets/bg_gilded.png");
+}
+.backdrop.frostsilver {
+	background-image: url("assets/bg_frostsilver.png");
+}
+body[data-edition="gilded"] .backdrop.gilded,
+body[data-edition="frostsilver"] .backdrop.frostsilver {
+	opacity: 1;
+}
+@keyframes breathe {
+	from {
+		transform: scale(1) translate(0, 0);
+	}
+	to {
+		transform: scale(1.03) translate(-0.8%, -0.4%);
+	}
+}
+/* fog banks drifting across the shore, the near one faster */
+.fog {
+	position: absolute;
+	left: 0;
+	width: 200%;
+	background: repeat-x left bottom / 50% 100%;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+.fog.far {
+	bottom: 16%;
+	height: 24%;
+	background-image: url("assets/fog_far.png");
+	opacity: 0.4;
+	animation: drift 140s linear infinite;
+}
+.fog.near {
+	bottom: -2%;
+	height: 28%;
+	background-image: url("assets/fog_near.png");
+	opacity: 0.5;
+	animation: drift 70s linear infinite;
+}
+body[data-edition="frostsilver"] .fog {
+	filter: hue-rotate(170deg) saturate(0.5) brightness(1.15);
+}
+@keyframes drift {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(-50%);
+	}
+}
+.ambience {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	image-rendering: pixelated;
+}
+.vignette {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background:
+		linear-gradient(180deg, rgba(8, 8, 12, 0.55) 0, rgba(8, 8, 12, 0) 16%),
+		linear-gradient(0deg, rgba(8, 8, 12, 0.75) 0, rgba(8, 8, 12, 0) 34%),
+		linear-gradient(270deg, rgba(8, 8, 12, 0.35) 0, rgba(8, 8, 12, 0) 30%);
+}
+@media (prefers-reduced-motion: reduce) {
+	.stage,
+	.fog {
+		animation: none;
+	}
+}
+
+/* ── Top bar: drag the window by it; the account and the round buttons on the right ── */
+.topbar {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 0;
+	height: 58px;
+	padding: 0 14px 0 20px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	z-index: 3;
+}
+.window-title {
+	font-size: 13px;
+	color: rgba(233, 230, 234, 0.55);
+	letter-spacing: 2px;
+}
+.top-actions {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+.pill {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 34px;
+	padding: 0 14px 0 8px;
+	font: inherit;
+	font-size: 14px;
+	color: var(--ink);
+	background: rgba(12, 12, 18, 0.62);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 999px;
+	cursor: pointer;
+	backdrop-filter: blur(6px);
+}
+.pill:hover {
+	border-color: var(--accent);
+}
+.pill .face {
+	width: 20px;
+	height: 20px;
+	image-rendering: pixelated;
+	border-radius: 4px;
+}
+.circle {
+	width: 34px;
+	height: 34px;
+	display: grid;
+	place-items: center;
+	padding: 0;
+	font: inherit;
+	color: var(--ink);
+	background: rgba(12, 12, 18, 0.62);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 50%;
+	cursor: pointer;
+	backdrop-filter: blur(6px);
+}
+.circle:hover {
+	border-color: var(--accent);
+	color: var(--accent-light);
+}
+.circle.large {
+	width: 52px;
+	height: 52px;
+}
+#win-close:hover {
+	border-color: var(--bad);
+	color: var(--bad);
+}
+/* small pixel glyphs drawn with boxes, so they sit with the pixel font */
+.glyph {
+	position: relative;
+	display: block;
+	width: 14px;
+	height: 14px;
+}
+.glyph.minus::before {
+	content: "";
+	position: absolute;
+	left: 2px;
+	right: 2px;
+	top: 6px;
+	height: 2px;
+	background: currentColor;
+}
+.glyph.cross::before,
+.glyph.cross::after {
+	content: "";
+	position: absolute;
+	left: 1px;
+	right: 1px;
+	top: 6px;
+	height: 2px;
+	background: currentColor;
+	transform: rotate(45deg);
+}
+.glyph.cross::after {
+	transform: rotate(-45deg);
+}
+.glyph.gear {
+	border: 2px solid currentColor;
+	border-radius: 50%;
+	width: 12px;
+	height: 12px;
+	box-shadow:
+		0 -5px 0 -3px currentColor,
+		0 5px 0 -3px currentColor,
+		5px 0 0 -3px currentColor,
+		-5px 0 0 -3px currentColor;
+}
+.glyph.dots {
+	width: 18px;
+	height: 4px;
+	background: radial-gradient(circle, currentColor 2px, transparent 2.5px) 0 0 / 7px 4px repeat-x;
+}
+.glyph.play-mark {
+	width: 0;
+	height: 0;
+	border-left: 12px solid currentColor;
+	border-top: 8px solid transparent;
+	border-bottom: 8px solid transparent;
+}
+.update-mark {
+	color: var(--accent);
+}
+.update-mark[hidden] {
+	display: none;
+}
+.update-mark .dot {
+	width: 8px;
+	height: 8px;
+	background: var(--accent);
+	animation: glint 2.4s steps(2) infinite;
+}
+@keyframes glint {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+/* ── The edition's wordmark, right of centre over the picture ── */
 .title {
-	position: fixed;
-	left: 40px;
-	top: 32px;
-	text-shadow: 3px 3px 0 var(--night);
+	position: absolute;
+	right: 7%;
+	top: 22%;
+	width: min(46%, 430px);
+	text-align: center;
+	z-index: 2;
+	pointer-events: none;
 }
 .title h1 {
 	margin: 0;
-	font-size: 48px;
-	font-weight: normal;
-	letter-spacing: 4px;
-	color: var(--salt);
+	line-height: 0;
 }
-.title p {
-	margin: 6px 0 0;
-	color: var(--gold-light);
-	font-size: 16px;
+.title .mark {
+	width: 100%;
+	image-rendering: pixelated;
+	filter: drop-shadow(0 4px 0 rgba(8, 8, 12, 0.7));
+}
+.title .mark.frostsilver,
+body[data-edition="frostsilver"] .title .mark.gilded {
+	display: none;
+}
+body[data-edition="frostsilver"] .title .mark.frostsilver {
+	display: inline;
+}
+.edition-line {
+	margin: 10px 0 0;
+	display: flex;
+	justify-content: center;
+	align-items: baseline;
+	gap: 14px;
+	text-shadow: 2px 2px 0 var(--night);
+	font-size: 15px;
+	color: var(--ink-dim);
+}
+.edition {
+	font-size: 24px;
+	letter-spacing: 8px;
+	color: var(--accent);
 }
 
-.panel {
+/* ── What is new, a card at the lower left ── */
+.news {
+	position: absolute;
+	left: 20px;
+	bottom: 20px;
+	width: min(560px, calc(100% - 420px));
+	height: 176px;
+	display: flex;
+	background: rgba(14, 14, 20, 0.82);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 12px;
+	overflow: hidden;
+	backdrop-filter: blur(8px);
+	z-index: 2;
+}
+.news-thumb {
+	flex: none;
+	width: 34%;
+	background: center / cover no-repeat;
+	image-rendering: pixelated;
+	background-image: url("assets/bg_gilded.png");
+	border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+.news-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 14px 12px;
+}
+.news-heading {
+	color: var(--ink);
+	font-size: 15px;
+	padding-bottom: 3px;
+	border-bottom: 2px solid var(--accent);
+}
+
+/* ── Setting out: the big button and its menu, lower right ── */
+.launch {
+	position: absolute;
+	right: 20px;
+	bottom: 20px;
+	width: 340px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	z-index: 3;
+}
+.launch-row {
+	position: relative;
+	display: flex;
+	gap: 10px;
+	align-items: center;
+}
+.play {
+	flex: 1;
+	height: 58px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	font: inherit;
+	font-size: 24px;
+	letter-spacing: 8px;
+	color: var(--accent-ink);
+	background: linear-gradient(180deg, var(--accent-light), var(--accent));
+	border: 0;
+	border-radius: 999px;
+	cursor: pointer;
+	box-shadow:
+		0 6px 24px -8px var(--accent),
+		inset 0 -3px 0 rgba(0, 0, 0, 0.25);
+	transition:
+		transform 0.15s ease,
+		filter 0.15s ease;
+}
+.play:hover {
+	transform: translateY(-1px);
+	filter: brightness(1.06);
+}
+.play:active {
+	transform: translateY(1px);
+}
+.play:disabled {
+	color: var(--ink-dim);
+	background: rgba(60, 58, 68, 0.9);
+	box-shadow: none;
+	cursor: default;
+	transform: none;
+	filter: none;
+}
+.play:focus-visible {
+	outline: 2px solid var(--accent-light);
+	outline-offset: 3px;
+}
+.menu {
+	position: absolute;
+	right: 0;
+	bottom: 66px;
+	min-width: 200px;
+	display: flex;
+	flex-direction: column;
+	padding: 6px;
+	background: rgba(20, 20, 28, 0.96);
+	border: 1px solid rgba(255, 255, 255, 0.1);
+	border-radius: 10px;
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+.menu[hidden] {
+	display: none;
+}
+.menu button {
+	font: inherit;
+	font-size: 14px;
+	text-align: left;
+	color: var(--ink);
+	background: none;
+	border: 0;
+	border-radius: 6px;
+	padding: 9px 12px;
+	cursor: pointer;
+}
+.menu button:hover,
+.menu button:focus-visible {
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--accent-light);
+	outline: none;
+}
+.launch .join {
+	margin: 0;
+	padding: 8px 12px;
+	background: rgba(14, 14, 20, 0.78);
+	border-radius: 10px;
+}
+.launch .join summary {
+	margin: 0;
+}
+.launch .join[open] summary {
+	margin-bottom: 6px;
+}
+.launch .progress,
+.launch #error {
+	padding: 8px 12px;
+	background: rgba(14, 14, 20, 0.82);
+	border-radius: 10px;
+}
+.launch .progress[hidden],
+.launch #error[hidden] {
+	display: none;
+}
+
+/* the frostsilver edition, while it has no release to install: a note where the news would be */
+.frost-note {
+	position: absolute;
+	left: 20px;
+	bottom: 20px;
+	width: min(400px, calc(100% - 420px));
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+	background: rgba(14, 18, 24, 0.82);
+	border: 1px solid rgba(185, 211, 230, 0.25);
+	border-radius: 12px;
+	backdrop-filter: blur(8px);
+	z-index: 2;
+}
+.frost-note[hidden] {
+	display: none;
+}
+.frost-note p {
+	margin: 0;
+	font-size: 14px;
+	line-height: 1.6;
+}
+body[data-edition="frostsilver"] #join,
+body[data-edition="frostsilver"] .news {
+	display: none;
+}
+
+/* ── Game settings: a card over the picture, opened from the gear or the menu ── */
+.modal {
 	position: fixed;
-	right: 28px;
-	top: 24px;
-	bottom: 52px;
-	width: 400px;
-	padding: 16px 18px;
-	background: rgba(21, 22, 31, 0.9);
+	inset: 0;
+	display: grid;
+	place-items: center;
+	background: rgba(6, 6, 10, 0.55);
+	z-index: 10;
+}
+.modal[hidden] {
+	display: none;
+}
+.modal-card.panel {
+	position: relative;
+	inset: auto;
+	width: min(560px, calc(100% - 80px));
+	max-height: calc(100% - 60px);
+	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	overflow-y: auto;
+	padding: 16px 18px;
+	background: rgba(21, 22, 31, 0.97);
+}
+.label.big {
+	font-size: 17px;
+}
+.hardware {
+	font-size: 12px;
 }
 
+.log {
+	position: fixed;
+	left: 100px;
+	right: 380px;
+	bottom: 30px;
+	height: 46%;
+	margin: 0;
+	padding: 10px;
+	overflow: auto;
+	background: rgba(12, 12, 18, 0.95);
+	font:
+		12px/1.4 Consolas,
+		monospace;
+	color: #c7c4cc;
+	user-select: text;
+	white-space: pre-wrap;
+	z-index: 5;
+}
+.sheet {
+	position: fixed;
+	left: 100px;
+	right: 380px;
+	bottom: 30px;
+	max-height: calc(100% - 120px);
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px;
+	background: rgba(21, 22, 31, 0.97);
+	border: var(--px) solid var(--line);
+	box-shadow: 0 0 0 var(--px) var(--night);
+	z-index: 5;
+}
+.sheet[hidden] {
+	display: none;
+}
+.link {
+	font: inherit;
+	background: none;
+	border: 0;
+	color: var(--ink-dim);
+	cursor: pointer;
+	padding: 0;
+}
+.link:hover {
+	color: var(--accent-light);
+}
+
+/* ── Controls ── */
 .block {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
 }
 .label {
-	color: var(--gold-light);
+	color: var(--accent-light);
 	font-size: 14px;
 }
 .row {
@@ -122,7 +752,7 @@ select:focus-visible,
 input:focus-visible,
 .btn:focus-visible,
 .preset:focus-visible {
-	outline: var(--px) solid var(--gold);
+	outline: var(--px) solid var(--accent);
 	outline-offset: 2px;
 }
 
@@ -165,11 +795,11 @@ input:focus-visible,
 }
 .preset .tag {
 	font-size: 12px;
-	color: var(--gold);
+	color: var(--accent);
 	min-height: 14px;
 }
 .preset[aria-checked="true"] {
-	border-color: var(--gold);
+	border-color: var(--accent);
 	background: #2c2620;
 	box-shadow:
 		0 0 0 var(--px) var(--night),
@@ -190,7 +820,7 @@ input:focus-visible,
 	cursor: pointer;
 }
 .account[aria-checked="true"] {
-	outline: var(--px) solid var(--gold);
+	outline: var(--px) solid var(--accent);
 }
 .account .kind {
 	font-size: 12px;
@@ -222,7 +852,7 @@ input:focus-visible,
 	cursor: pointer;
 }
 .account .skin:hover {
-	color: var(--gold);
+	color: var(--accent);
 }
 .skin-panel {
 	display: flex;
@@ -255,20 +885,20 @@ input:focus-visible,
 
 .btn {
 	font: inherit;
-	color: var(--night);
-	background: var(--gold);
+	color: var(--accent-ink);
+	background: var(--accent);
 	border: 0;
 	padding: 8px 14px;
 	cursor: pointer;
 	box-shadow:
-		inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 #7a6326,
-		inset var(--px) var(--px) 0 var(--gold-light);
+		inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 rgba(0, 0, 0, 0.35),
+		inset var(--px) var(--px) 0 var(--accent-light);
 }
 .btn:hover {
-	background: var(--gold-light);
+	background: var(--accent-light);
 }
 .btn:active {
-	box-shadow: inset var(--px) var(--px) 0 #7a6326;
+	box-shadow: inset var(--px) var(--px) 0 rgba(0, 0, 0, 0.35);
 }
 .btn:disabled {
 	background: #4a4550;
@@ -295,7 +925,7 @@ input:focus-visible,
 }
 .join summary {
 	cursor: pointer;
-	color: var(--gold-light);
+	color: var(--accent-light);
 	font-size: 14px;
 	margin-bottom: 6px;
 }
@@ -328,87 +958,7 @@ input:focus-visible,
 .big-code {
 	font-size: 28px;
 	letter-spacing: 6px;
-	color: var(--gold-light);
-}
-
-.footer {
-	position: fixed;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 36px;
-	padding: 0 28px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	background: rgba(21, 22, 31, 0.92);
-	border-top: var(--px) solid var(--line);
-	font-size: 13px;
-	color: var(--ink-dim);
-}
-#hardware {
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-	margin-right: 16px;
-}
-.footer .links {
-	display: flex;
-	flex: none;
-	white-space: nowrap;
-	gap: 16px;
-	align-items: center;
-}
-/* a newer launcher is out: a small mark by the version, out of the way of everything else */
-.update-mark {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--gold);
-}
-.update-mark[hidden] {
-	display: none;
-}
-.update-mark .dot {
-	width: 6px;
-	height: 6px;
-	background: var(--gold);
-	animation: glint 2.4s steps(2) infinite;
-}
-@keyframes glint {
-	50% {
-		opacity: 0.35;
-	}
-}
-.link {
-	font: inherit;
-	background: none;
-	border: 0;
-	color: var(--ink-dim);
-	cursor: pointer;
-	padding: 0;
-}
-.link:hover {
-	color: var(--gold-light);
-}
-
-.log {
-	position: fixed;
-	left: 28px;
-	bottom: 52px;
-	width: calc(100% - 480px);
-	height: 46%;
-	margin: 0;
-	padding: 10px;
-	overflow: auto;
-	background: rgba(12, 12, 18, 0.94);
-	font:
-		12px/1.4 Consolas,
-		monospace;
-	color: #c7c4cc;
-	user-select: text;
-	white-space: pre-wrap;
+	color: var(--accent-light);
 }
 
 /* the play time, at the end of the version label */
@@ -422,25 +972,6 @@ input:focus-visible,
 	font-size: 12px;
 }
 
-/* advanced settings and world backups: a sheet over the left of the scene, opened from the footer */
-.sheet {
-	position: fixed;
-	left: 28px;
-	bottom: 52px;
-	width: calc(100% - 480px);
-	max-height: calc(100% - 140px);
-	overflow-y: auto;
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-	padding: 12px 14px;
-	background: rgba(21, 22, 31, 0.96);
-	border: var(--px) solid var(--line);
-	box-shadow: 0 0 0 var(--px) var(--night);
-}
-.sheet[hidden] {
-	display: none;
-}
 .sheet-head {
 	display: flex;
 	justify-content: space-between;
@@ -535,21 +1066,7 @@ input:focus-visible,
 	display: none;
 }
 
-/* what is new in the mod, over the left of the scene */
-.news {
-	position: fixed;
-	left: 40px;
-	bottom: 52px;
-	width: min(420px, calc(100% - 520px));
-	max-height: calc(100% - 200px);
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-	padding: 10px 12px;
-	background: rgba(21, 22, 31, 0.88);
-	border: var(--px) solid var(--line);
-	box-shadow: 0 0 0 var(--px) var(--night);
-}
+/* the news card's insides */
 .news[hidden],
 .news-body[hidden] {
 	display: none;
@@ -582,8 +1099,8 @@ input:focus-visible,
 	cursor: pointer;
 }
 .news-tab[aria-selected="true"] {
-	color: var(--gold);
-	border-color: var(--gold);
+	color: var(--accent);
+	border-color: var(--accent);
 }
 .news-notes {
 	overflow-y: auto;
@@ -596,7 +1113,7 @@ input:focus-visible,
 	margin: 8px 0 2px;
 	font-size: 14px;
 	font-weight: normal;
-	color: var(--gold-light);
+	color: var(--accent-light);
 }
 .news-notes p {
 	margin: 2px 0;
@@ -613,4 +1130,17 @@ input:focus-visible,
 .news .link:last-child {
 	align-self: flex-start;
 	font-size: 13px;
+}
+
+/* the card stays low and flat, so the picture's bell shows above it; the notes scroll inside */
+.news .news-notes {
+	max-height: none;
+	flex: 1;
+	min-height: 0;
+}
+.news .news-body {
+	flex: 1;
+}
+.news #news-meta {
+	display: none;
 }
