@@ -14,6 +14,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// How many backups each version keeps.
 pub const KEEP: usize = 5;
 
+/// How much room one version's backups may take together. Past it the oldest go first, though the
+/// newest always stays: a saves folder of many worlds makes backups of several gigabytes each, and
+/// five of them can fill a small drive.
+pub const BUDGET: u64 = 6 * 1024 * 1024 * 1024;
+
 /// One backup as the window shows it.
 #[derive(Debug, Clone, Serialize)]
 pub struct Backup {
@@ -174,10 +179,20 @@ fn write_zip(target: &Path, list: &[(PathBuf, PathBuf)]) -> Result<Vec<String>> 
 	Ok(skipped)
 }
 
-/// Removes all but the newest [`KEEP`] backups, and anything a stopped backup left behind.
+/// Removes all but the newest [`KEEP`] backups within [`BUDGET`], and anything a stopped backup left behind.
 fn prune_in(dir: &Path) {
-	for old in list_in(dir).iter().skip(KEEP) {
-		let _ = std::fs::remove_file(dir.join(&old.name));
+	prune_to(dir, KEEP, BUDGET);
+}
+
+/// Keeps the newest `keep` backups, fewer when together they would take more than `budget`; the
+/// newest always stays.
+fn prune_to(dir: &Path, keep: usize, budget: u64) {
+	let mut total: u64 = 0;
+	for (i, backup) in list_in(dir).iter().enumerate() {
+		total = total.saturating_add(backup.size);
+		if i >= keep || (i > 0 && total > budget) {
+			let _ = std::fs::remove_file(dir.join(&backup.name));
+		}
 	}
 	for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
 		if entry.file_name().to_string_lossy().ends_with(".zip.part") {
@@ -329,6 +344,24 @@ mod tests {
 		assert!(restore_in(&store, &game, "../evil.zip").is_err());
 		assert!(restore_in(&store, &game, "1.zip").is_err());
 		let _ = std::fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn backups_past_the_budget_go_oldest_first_but_the_newest_stays() {
+		let dir = scratch("budget");
+		for (time, size) in [(100u64, 40usize), (200, 40), (300, 40), (400, 40)] {
+			std::fs::write(dir.join(format!("{time}.zip")), vec![0u8; size]).unwrap();
+		}
+		// room for two of them
+		prune_to(&dir, KEEP, 100);
+		let kept: Vec<String> = list_in(&dir).into_iter().map(|b| b.name).collect();
+		assert_eq!(kept, vec!["400.zip".to_string(), "300.zip".to_string()]);
+		// one larger than the whole budget still stays when it is the newest
+		std::fs::write(dir.join("500.zip"), vec![0u8; 500]).unwrap();
+		prune_to(&dir, KEEP, 100);
+		let kept: Vec<String> = list_in(&dir).into_iter().map(|b| b.name).collect();
+		assert_eq!(kept, vec!["500.zip".to_string()]);
+		let _ = std::fs::remove_dir_all(&dir);
 	}
 
 	#[test]

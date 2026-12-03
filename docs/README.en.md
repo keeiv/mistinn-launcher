@@ -114,7 +114,7 @@ Microsoft sign-in is written (the device code flow: the launcher never sees your
 - **Memory**: empty follows the way to play; a value of your own may be from 1024 MB up to the computer's memory less 1.5 GB, and the cards then mark it as your own.
 - **Extra Java arguments**: placed after the launcher's own, so yours win where both set the same thing. Put an argument holding spaces in double quotes; each one starts with `-`.
 - **Your own Java**: the full path of a `java.exe` or `javaw.exe`; no Java is downloaded then. The wrong version will not start the game.
-- **World backups**: on by default. Before each start, the version's `saves` folder is kept as a zip, the newest 5 of them; nothing is copied when no world has changed. Any backup in the list can be put back, and the worlds there now are backed up first, so a restore can be undone too. Not while the game is running.
+- **World backups**: on by default. Before each start, the version's `saves` folder is kept as a zip, the newest 5 of them, though once together they pass 6 GB the oldest go first (the newest always stays); nothing is copied when no world has changed. Any backup in the list can be put back, and the worlds there now are backed up first, so a restore can be undone too. Not while the game is running.
 
 ## When the game crashes
 
