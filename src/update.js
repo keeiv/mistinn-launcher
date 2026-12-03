@@ -123,4 +123,13 @@ function mockListen(_event, handler) {
 	return Promise.resolve();
 }
 
-main();
+/** Under the launcher's --selftest-window this window reports how it started; in a normal run the report is ignored. */
+function report(ok, detail) {
+	if (tauri) invoke("selftest_report", { ok, detail }).catch(() => {});
+}
+
+window.addEventListener("error", (e) => report(false, `${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) => report(false, String(e.reason)));
+main()
+	.then(() => report(true, `update window, ${$("title").textContent}`))
+	.catch((e) => report(false, String(e)));

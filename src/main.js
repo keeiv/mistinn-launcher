@@ -841,9 +841,14 @@ function mockInvoke(command) {
 	return Promise.resolve(answers[command]);
 }
 
-/** Under the launcher's --selftest-window the page reports how it started; in a normal run the report is ignored. */
+/**
+ * Under the launcher's --selftest-window the page reports how it started; in a normal run the report is ignored.
+ * Once it is up, the run asks for the update window to be opened the way the update mark opens it.
+ */
 function report(ok, detail) {
-	invoke("selftest_report", { ok, detail }).catch(() => {});
+	invoke("selftest_report", { ok, detail })
+		.then((next) => next === "update" && invoke("update_open"))
+		.catch((e) => ok && invoke("selftest_report", { ok: false, detail: `update_open: ${e}` }).catch(() => {}));
 }
 
 window.addEventListener("error", (e) => report(false, `${e.message} (${e.filename}:${e.lineno})`));
