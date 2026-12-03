@@ -1,0 +1,327 @@
+//! Newer builds of the 霧宿 mod than the one this launcher carries. When the gilded or the
+//! frostsilver repository publishes a release with a newer jar, the launcher fetches it, checks it
+//! against the SHA-256 GitHub records for it, and plays it instead of its own copy, so a new mod
+//! version reaches players before a new launcher does.
+//!
+//! A jar is only taken when it still plays on the Minecraft version this launcher installs (and,
+//! for the frostsilver edition, on the `NeoForge` build it installs): a release made for a later
+//! game version waits for a launcher that can run it. Every failure is quiet and leaves the
+//! launcher on the newest jar it already has, its own copy at the least.
+
+use crate::launch::{Edition, MISTINN_VERSION};
+use crate::{neoforge, net, paths};
+use anyhow::{bail, Context, Result};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+
+/// The mod version built into this launcher.
+pub const BUILT_IN: &str = env!("MISTINN_MOD_VERSION");
+/// How long the question to GitHub may take before it is given up quietly.
+const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+/// The largest jar accepted, in bytes: far above a real build, far below a runaway download.
+const MAX_SIZE: u64 = 256 * 1024 * 1024;
+
+/// Where an edition's releases are published.
+fn repo(edition: Edition) -> &'static str {
+	match edition {
+		Edition::Gilded => "keeiv/mistinn-exile",
+		Edition::Frostsilver => "keeiv/mistinn-exile-neoforge",
+	}
+}
+
+/// The file name an edition's jar of `version` is published and kept under.
+pub fn jar_name(edition: Edition, version: &str) -> String {
+	match edition {
+		Edition::Gilded => format!("mistinn-{version}.jar"),
+		Edition::Frostsilver => format!("mistinn-neoforge-{version}.jar"),
+	}
+}
+
+/// Where fetched jars are kept, one folder per edition.
+fn dir(edition: Edition) -> PathBuf {
+	let name = match edition {
+		Edition::Gilded => "gilded",
+		Edition::Frostsilver => "frostsilver",
+	};
+	paths::root().join("mod-updates").join(name)
+}
+
+/// A plain x.y.z version as numbers.
+fn parse(version: &str) -> Option<[u32; 3]> {
+	let parts: Vec<&str> = version.split('.').collect();
+	if parts.len() != 3
+		|| !parts
+			.iter()
+			.all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
+	{
+		return None;
+	}
+	Some([parts[0].parse().ok()?, parts[1].parse().ok()?, parts[2].parse().ok()?])
+}
+
+/// Whether `version` is newer than `than`; anything that is not x.y.z is never newer.
+fn newer(version: &str, than: &str) -> bool {
+	matches!((parse(version), parse(than)), (Some(a), Some(b)) if a > b)
+}
+
+/// A fetched jar this launcher can play.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fetched {
+	pub version: String,
+	pub path: PathBuf,
+}
+
+/// The newest jar of `edition` already fetched that is newer than the built-in one, if any.
+pub fn cached(edition: Edition) -> Option<Fetched> {
+	newest_in(&dir(edition), edition)
+}
+
+/// The newest jar of `edition` in `dir` that is newer than the built-in one.
+fn newest_in(dir: &Path, edition: Edition) -> Option<Fetched> {
+	let prefix = jar_name(edition, "");
+	let prefix = prefix.trim_end_matches(".jar");
+	std::fs::read_dir(dir)
+		.ok()?
+		.flatten()
+		.filter_map(|entry| {
+			let name = entry.file_name().to_string_lossy().to_string();
+			let version = name.strip_prefix(prefix)?.strip_suffix(".jar")?.to_string();
+			// the gilded prefix also matches the frostsilver names, which carry a word, not a number
+			parse(&version)?;
+			newer(&version, BUILT_IN).then(|| Fetched {
+				version,
+				path: entry.path(),
+			})
+		})
+		.max_by_key(|f| parse(&f.version))
+}
+
+/// The mod version `edition` plays now: the newest fetched one, or the built-in one.
+pub fn version(edition: Edition) -> String {
+	cached(edition).map_or_else(|| BUILT_IN.to_string(), |f| f.version)
+}
+
+/// A release as GitHub's API describes it, as far as this module reads it.
+#[derive(Debug, Deserialize)]
+pub struct Release {
+	tag_name: String,
+	#[serde(default)]
+	draft: bool,
+	#[serde(default)]
+	prerelease: bool,
+	#[serde(default)]
+	assets: Vec<ReleaseAsset>,
+}
+
+/// One file of a release as GitHub's API describes it.
+#[derive(Debug, Deserialize)]
+struct ReleaseAsset {
+	name: String,
+	browser_download_url: String,
+	#[serde(default)]
+	digest: Option<String>,
+	size: u64,
+}
+
+/// A newer jar a release offers, ready to fetch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offer {
+	pub version: String,
+	pub name: String,
+	pub url: String,
+	pub sha256: String,
+}
+
+/// What `release` offers over `have`: nothing unless it is a published release of the expected tag
+/// form, newer than `have`, carrying exactly the expected jar at the expected address with a
+/// SHA-256 digest.
+pub fn offer(release: &Release, edition: Edition, have: &str) -> Option<Offer> {
+	if release.draft || release.prerelease {
+		return None;
+	}
+	let version = release.tag_name.strip_prefix('v')?;
+	if !newer(version, have) {
+		return None;
+	}
+	let name = jar_name(edition, version);
+	let found = release.assets.iter().find(|a| a.name == name)?;
+	let url = format!("https://github.com/{}/releases/download/v{version}/{name}", repo(edition));
+	if found.browser_download_url != url || found.size == 0 || found.size > MAX_SIZE {
+		return None;
+	}
+	let sha256 = found.digest.as_deref()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+	if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+		return None;
+	}
+	Some(Offer {
+		version: version.to_string(),
+		name,
+		url,
+		sha256,
+	})
+}
+
+/// Reads one text file out of a jar.
+fn read_entry(jar: &[u8], entry: &str) -> Option<String> {
+	let mut archive = zip::ZipArchive::new(std::io::Cursor::new(jar)).ok()?;
+	let mut text = String::new();
+	archive.by_name(entry).ok()?.read_to_string(&mut text).ok()?;
+	Some(text)
+}
+
+/// The next minor game version after `version`: 26.3 gives 26.4.
+fn next_minor(version: &str) -> Option<String> {
+	let (major, minor) = version.split_once('.')?;
+	let minor: u32 = minor.split('.').next()?.parse().ok()?;
+	Some(format!("{major}.{}", minor + 1))
+}
+
+/// Whether a dotted `NeoForge` version `low` is no later than `have`, number by number.
+fn not_after(low: &str, have: &str) -> bool {
+	let numbers = |v: &str| -> Option<Vec<u32>> { v.split('.').map(|p| p.parse().ok()).collect() };
+	let (Some(mut low), Some(mut have)) = (numbers(low), numbers(have)) else {
+		return false;
+	};
+	let len = low.len().max(have.len());
+	low.resize(len, 0);
+	have.resize(len, 0);
+	low <= have
+}
+
+/// The `versionRange` of the dependency on `id` in a `neoforge.mods.toml`.
+fn range_of<'a>(toml: &'a str, id: &str) -> Option<&'a str> {
+	let block = toml.split("[[dependencies.").find(|b| b.contains(&format!("modId = \"{id}\"")))?;
+	let line = block.lines().find(|l| l.trim_start().starts_with("versionRange"))?;
+	let value = line.split_once('=')?.1.trim();
+	value.strip_prefix('"')?.strip_suffix('"')
+}
+
+/// Why `jar` cannot be played as `edition`'s `version` by this launcher, or `None` when it can: it
+/// must name itself as that version and ask for this launcher's game version.
+pub fn unplayable(jar: &[u8], edition: Edition, version: &str) -> Option<String> {
+	match edition {
+		Edition::Gilded => {
+			let Some(text) = read_entry(jar, "fabric.mod.json") else {
+				return Some("no fabric.mod.json".into());
+			};
+			let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
+				return Some("fabric.mod.json does not parse".into());
+			};
+			if json["id"] != "mistinn" || json["version"] != version {
+				return Some(format!("not 霧宿 {version}"));
+			}
+			let wants = json["depends"]["minecraft"].as_str().unwrap_or_default();
+			if wants != format!("~{MISTINN_VERSION}") && wants != MISTINN_VERSION {
+				return Some(format!("made for Minecraft {wants}, this launcher plays {MISTINN_VERSION}"));
+			}
+			None
+		}
+		Edition::Frostsilver => {
+			let Some(toml) = read_entry(jar, "META-INF/neoforge.mods.toml") else {
+				return Some("no neoforge.mods.toml".into());
+			};
+			if !toml.lines().any(|l| l.trim() == format!("version = \"{version}\"")) {
+				return Some(format!("not 霧宿 {version}"));
+			}
+			let game = format!("[{MISTINN_VERSION},{})", next_minor(MISTINN_VERSION).unwrap_or_default());
+			let wants = range_of(&toml, "minecraft").unwrap_or_default();
+			if wants != game {
+				return Some(format!("made for Minecraft {wants}, this launcher plays {game}"));
+			}
+			let loader = range_of(&toml, "neoforge").unwrap_or_default();
+			let low = loader.strip_prefix('[').and_then(|r| r.split(',').next()).unwrap_or_default();
+			if !not_after(low, neoforge::VERSION) {
+				return Some(format!("needs NeoForge {loader}, this launcher installs {}", neoforge::VERSION));
+			}
+			None
+		}
+	}
+}
+
+/// Asks GitHub for `edition`'s latest release and fetches its jar when it is newer than the one
+/// in use and playable here; returns what `edition` should play afterwards. Old fetched jars are
+/// dropped once a newer one is in place. `log` hears what happened.
+pub async fn refresh(edition: Edition, log: impl Fn(String)) -> Option<Fetched> {
+	// the check at start and the one before a launch may overlap: one writes, the other waits
+	static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+	let _turn = ONE_AT_A_TIME.lock().await;
+	let have = version(edition);
+	if let Some(offered) = latest(edition).await.and_then(|r| offer(&r, edition, &have)) {
+		match fetch(&offered, edition).await {
+			Ok(path) => {
+				log(format!("[launcher] 霧宿 {} fetched from its release", offered.version));
+				drop_older(&dir(edition), edition, &path);
+			}
+			Err(e) => log(format!("[launcher] 霧宿 {} not taken: {e:#}", offered.version)),
+		}
+	}
+	cached(edition)
+}
+
+/// The latest release of `edition`, or `None` on any failure.
+async fn latest(edition: Edition) -> Option<Release> {
+	let url = format!("https://api.github.com/repos/{}/releases/latest", repo(edition));
+	let response = net::client()
+		.get(&url)
+		.header("Accept", "application/vnd.github+json")
+		.timeout(CHECK_TIMEOUT)
+		.send()
+		.await
+		.ok()?;
+	if !response.status().is_success() {
+		return None;
+	}
+	response.json().await.ok()
+}
+
+/// Downloads an offered jar, keeps it only when its SHA-256 matches and it plays here, and returns
+/// where it is.
+async fn fetch(offered: &Offer, edition: Edition) -> Result<PathBuf> {
+	let response = net::client()
+		.get(&offered.url)
+		.send()
+		.await
+		.with_context(|| format!("GET {}", offered.url))?;
+	if !response.status().is_success() {
+		bail!("{} answered {}", offered.url, response.status());
+	}
+	let bytes = response.bytes().await?;
+	if bytes.len() as u64 > MAX_SIZE {
+		bail!("{} is larger than any real build", offered.name);
+	}
+	let got = hex::encode(Sha256::digest(&bytes));
+	if got != offered.sha256 {
+		bail!("{} does not match its recorded SHA-256", offered.name);
+	}
+	if let Some(why) = unplayable(&bytes, edition, &offered.version) {
+		bail!("{}: {why}", offered.name);
+	}
+	let dir = dir(edition);
+	std::fs::create_dir_all(&dir)?;
+	let path = dir.join(&offered.name);
+	// written beside it and renamed, so a half-written jar is never played
+	let partial = dir.join(format!("{}.part", offered.name));
+	std::fs::write(&partial, &bytes)?;
+	std::fs::rename(&partial, &path)?;
+	Ok(path)
+}
+
+/// Removes every fetched jar in `dir` but `keep`.
+fn drop_older(dir: &Path, edition: Edition, keep: &Path) {
+	let prefix = jar_name(edition, "");
+	let prefix = prefix.trim_end_matches(".jar");
+	let Ok(entries) = std::fs::read_dir(dir) else { return };
+	for entry in entries.flatten() {
+		let name = entry.file_name().to_string_lossy().to_string();
+		let jar = Path::new(&name).extension().is_some_and(|e| e.eq_ignore_ascii_case("jar"));
+		if entry.path() != keep && name.starts_with(prefix) && jar {
+			let _ = std::fs::remove_file(entry.path());
+		}
+	}
+}
+
+#[cfg(test)]
+#[path = "modupdate_tests.rs"]
+mod tests;

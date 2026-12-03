@@ -80,12 +80,14 @@ At start the launcher asks GitHub for its latest release and compares it with th
 
 Only builds downloaded from Releases look for updates; a build of your own never does. 0.1.0 does not have this yet: download 0.1.1 or later by hand once.
 
+The mod updates itself too. Before each start the launcher looks for a full release of the Gilded or Frostsilver mod newer than the one built in. It downloads it, checks it against the SHA-256 GitHub records, and makes sure it is still made for this game version (and, for Frostsilver, this NeoForge build) before using it. When GitHub cannot be reached, or the new mod asks for another game version, the newest copy already at hand is used. Fetched mods live in `.mistinn/mod-updates`, the newest one only. The next launcher release builds the new mod in as well.
+
 ## Joining a friend
 
 The host presses Esc in game and chooses **World & Multiplayer → Open Room** to get an invite code starting with `MIST-`. Friends paste it into **加入好友** (join a friend) on the main page and press **加入** (join): the launcher starts Mistinn: Exile and goes straight into the host's room, offline accounts included.
 
 - The room is opened to the internet through e4mc's public relay, so neither side forwards a port. The relay is run by e4mc's author, and the game's connection passes through it.
-- The invite records the mod version the host runs. When the one built into this launcher differs, it says so first; both sides need the latest version.
+- The invite records the mod version the host runs. When yours differs, the launcher fetches the newest mod once; if they still differ, it names both versions, and both sides need the latest.
 - An offline account's skin is handed to the mod, which shows it to everyone in the room (other versions still apply it as a resource pack).
 
 ## Accounts

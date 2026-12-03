@@ -460,7 +460,7 @@ function showRelease(items, index) {
 		tab.setAttribute("aria-selected", String(i === index));
 	}
 	const date = item.published ? new Date(item.published).toLocaleDateString("zh-TW") : "";
-	const status = item.version === state.mod_version ? "這個啟動器內建的版本" : index === 0 ? "更新啟動器後就會拿到" : "較舊的版本";
+	const status = item.version === state.mod_version ? "目前使用的版本" : index === 0 ? "下次出發時自動更新" : "較舊的版本";
 	$("news-meta").textContent = [item.title, date, status].filter(Boolean).join(" · ");
 	renderNotes($("news-notes"), item.notes);
 	$("news-notes").scrollTop = 0;
