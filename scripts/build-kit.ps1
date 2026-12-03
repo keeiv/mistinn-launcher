@@ -25,7 +25,12 @@ $work = $root
 if ($root -match '[^\x00-\x7F]') {
     $drive = $null
     foreach ($line in (subst)) {
-        if ($line -match '^([A-Z]:)\\: => (.+)$' -and $Matches[2].TrimEnd('\') -eq $root.TrimEnd('\')) { $drive = $Matches[1] }
+        # subst prints the letters its console cannot show as "?", so each "?" stands for any one letter here
+        if ($line -match '^([A-Z]:)\\: => (.+)$') {
+            $letter = $Matches[1]
+            $pattern = [Management.Automation.WildcardPattern]::Escape($Matches[2].TrimEnd('\')).Replace('`?', '?')
+            if ($root.TrimEnd('\') -like $pattern -and (Test-Path "$letter\scripts\build-kit.ps1")) { $drive = $letter }
+        }
     }
     if (-not $drive) {
         $drive = @("K:", "L:", "Q:", "W:") | Where-Object { -not (Test-Path "$_\") } | Select-Object -First 1
