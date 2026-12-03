@@ -1,8 +1,9 @@
 ﻿# Builds the launcher from Windows PowerShell. The sources sit in OneDrive, whose sync locks
-# build files, so Cargo's output goes to ~/.cargo-targets instead of src-tauri/target.
+# build files, so Cargo's output goes to ~/.cargo-targets instead of src-tauri/target, unless CARGO_TARGET_DIR
+# already names somewhere else (another drive, say).
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Command = @("build"))
 $ErrorActionPreference = "Continue"
-$env:CARGO_TARGET_DIR = Join-Path $HOME ".cargo-targets\mistinn-launcher"
+if (-not $env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR = Join-Path $HOME ".cargo-targets\mistinn-launcher" }
 # Tauri and the windows crate build with the MSVC toolchain on Windows.
 if ($IsWindows -or $env:OS -eq "Windows_NT") { $env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-msvc" }
 Push-Location $PSScriptRoot
