@@ -67,7 +67,14 @@ if (-not (Test-Path $jar)) { throw "the build left no $jar" }
 $mods = Join-Path $root "src-tauri/resources/mods"
 New-Item -ItemType Directory -Force $mods | Out-Null
 $target = Join-Path $mods "anchorkit.jar"
-Copy-Item $jar "$target.part" -Force
-Move-Item -Force "$target.part" $target
-[System.IO.File]::WriteAllText((Join-Path $mods "anchorkit.version"), $version)
-Write-Output "embedded kit: anchorkit $version"
+$versionFile = Join-Path $mods "anchorkit.version"
+# written only when they change: the launcher's build script recompiles it whenever either file is touched
+$same = (Test-Path $target) -and ((Get-FileHash $jar).Hash -eq (Get-FileHash $target).Hash)
+if (-not $same) {
+    Copy-Item $jar "$target.part" -Force
+    Move-Item -Force "$target.part" $target
+}
+if (-not (Test-Path $versionFile) -or ((Get-Content $versionFile -Raw).Trim() -ne $version)) {
+    [System.IO.File]::WriteAllText($versionFile, $version)
+}
+Write-Output "embedded kit: anchorkit $version$(if ($same) { ' (unchanged)' })"
