@@ -5,7 +5,7 @@ use crate::hardware::Hardware;
 use crate::net::{self, Download};
 use crate::presets::{self, Preset};
 use crate::settings::{self, Advanced};
-use crate::{backup, fabric, java, mojang, neoforge, pack, paths, playtime, report};
+use crate::{backup, fabric, java, modupdate, mojang, neoforge, pack, paths, playtime, report};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -48,6 +48,9 @@ pub struct Request {
 	pub account: Account,
 	/// The 霧宿 mod jars shipped with the launcher.
 	pub bundled: Vec<PathBuf>,
+	/// Whether a newer 霧宿 release may replace those jars: on for the window, off for a self-test,
+	/// which plays exactly the jar it was given.
+	pub mod_updates: bool,
 	/// A friend's room to join on start (霧宿 only).
 	pub invite: Option<crate::invite::Invite>,
 	/// The player's advanced settings.
@@ -167,17 +170,35 @@ pub async fn run(
 	std::fs::create_dir_all(&game_dir)?;
 	let settings = presets::settings(request.preset, hw);
 	if frost {
-		// the frostsilver mod, of the same version as the gilded one built in, from its release
+		// the frostsilver mod: its newest release this launcher can play, else the release of the
+		// version built in
 		stage("mods")(0, 1);
 		let cache = game_dir.join(".mistinn-mods");
 		std::fs::create_dir_all(&cache)?;
-		let jar = neoforge::mod_jar(env!("MISTINN_MOD_VERSION"), &cache).await?;
+		let fetched = if request.mod_updates {
+			modupdate::refresh(Edition::Frostsilver, log.clone()).await
+		} else {
+			None
+		};
+		let jar = match fetched {
+			Some(fetched) => fetched.path,
+			None => neoforge::mod_jar(modupdate::BUILT_IN, &cache).await?,
+		};
 		neoforge::install_mod(&jar, &game_dir)?;
 		neoforge::no_early_window(&game_dir)?;
 		stage("mods")(1, 1);
 	} else if loader_profile.is_some() {
 		stage("mods")(0, 1);
-		let bundled: Vec<PathBuf> = if mistinn { request.bundled.clone() } else { vec![] };
+		// the gilded mod: a newer release's jar when one is out and plays here, else the built-in one
+		let bundled: Vec<PathBuf> = if !mistinn {
+			vec![]
+		} else if !request.mod_updates {
+			request.bundled.clone()
+		} else if let Some(fetched) = modupdate::refresh(Edition::Gilded, log.clone()).await {
+			vec![fetched.path]
+		} else {
+			request.bundled.clone()
+		};
 		let cache = game_dir.join(".mistinn-mods");
 		std::fs::create_dir_all(&cache)?;
 		let plan = pack::resolve(id, mistinn, &settings, &cache, &bundled).await?;

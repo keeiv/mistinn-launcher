@@ -12,6 +12,7 @@ mod hardware;
 mod invite;
 mod java;
 mod launch;
+mod modupdate;
 mod mojang;
 mod neoforge;
 mod net;
@@ -74,8 +75,8 @@ struct StateView {
 	microsoft_ready: bool,
 	mistinn_version: &'static str,
 	launcher_version: &'static str,
-	/// The 霧宿 mod version built into this launcher.
-	mod_version: &'static str,
+	/// The 霧宿 mod version the gilded edition plays: a newer release's when one was fetched.
+	mod_version: String,
 	advanced: Advanced,
 	/// The most memory the advanced settings accept on this computer.
 	max_memory_mb: u64,
@@ -154,7 +155,7 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
 		microsoft_ready: !config.msa_client_id.trim().is_empty(),
 		mistinn_version: launch::MISTINN_VERSION,
 		launcher_version: env!("CARGO_PKG_VERSION"),
-		mod_version: MOD_VERSION,
+		mod_version: modupdate::version(launch::Edition::Gilded),
 		advanced: settings::load(),
 		max_memory_mb: settings::max_memory_mb(app.hardware.ram_mb),
 	}
@@ -243,7 +244,7 @@ fn check_invite(code: String) -> Result<InviteView, String> {
 		address: invite.address(),
 		relay: invite.relay(),
 		version: invite.version.clone(),
-		ours: MOD_VERSION.to_string(),
+		ours: modupdate::version(launch::Edition::Gilded),
 	})
 }
 
@@ -276,9 +277,14 @@ async fn play(
 	let invite = match invite.as_deref() {
 		Some(code) => {
 			let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
-			if found.version != MOD_VERSION {
+			// the host may already play a release this launcher has not fetched yet
+			if found.version != modupdate::version(edition) {
+				modupdate::refresh(edition, |_| {}).await;
+			}
+			let ours = modupdate::version(edition);
+			if found.version != ours {
 				return Err(format!(
-					"房主用的是霧宿 {}，這個啟動器內建的是 {MOD_VERSION}。兩邊要同一個版本才能一起玩。",
+					"房主用的是霧宿 {}，這個啟動器目前用的是 {ours}。兩邊要同一個版本才能一起玩。",
 					found.version
 				));
 			}
@@ -323,6 +329,7 @@ async fn play(
 			preset,
 			account: chosen,
 			bundled: bundled_mods()?,
+			mod_updates: true,
 			invite,
 			advanced: settings::load(),
 		};
@@ -405,7 +412,11 @@ fn export_report(app: tauri::State<'_, AppState>, version: String) -> Result<Str
 	let notes = [
 		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
 		format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
-		format!("bundled 霧宿 mod: {MOD_VERSION}"),
+		format!(
+			"霧宿 mod: built in {MOD_VERSION}, gilded plays {}, frostsilver plays {}",
+			modupdate::version(launch::Edition::Gilded),
+			modupdate::version(launch::Edition::Frostsilver)
+		),
 		format!("game version: {version} (instance {instance})"),
 		format!("system: {} {}", std::env::consts::OS, std::env::consts::ARCH),
 		format!("hardware: {:?}", app.hardware),
@@ -590,6 +601,7 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 			preset,
 			account,
 			bundled,
+			mod_updates: false,
 			invite: args.get(7).and_then(|code| invite::parse(code)),
 			// the launcher's own choices only, whatever this computer's player has set
 			advanced: Advanced {
@@ -735,6 +747,14 @@ fn main() {
 	// what the last update left behind: the build it replaced, or a download that never finished
 	if let Ok(exe) = std::env::current_exe() {
 		update::clean_up(&exe);
+	}
+	// a newer mod release is fetched while the window opens, so pressing play does not wait for it
+	if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
+		tauri::async_runtime::spawn(async {
+			for edition in [launch::Edition::Gilded, launch::Edition::Frostsilver] {
+				modupdate::refresh(edition, |_| {}).await;
+			}
+		});
 	}
 	tauri::Builder::default()
 		.manage(AppState {
