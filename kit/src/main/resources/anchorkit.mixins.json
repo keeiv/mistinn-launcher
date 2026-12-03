@@ -1,0 +1,10 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "life.shizune.anchorkit.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["LanguageSelectScreenMixin", "WindowMixin"],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

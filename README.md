@@ -68,6 +68,17 @@
 
 某個模組在你選的版本沒有對應檔案時，會略過並記在遊戲紀錄裡。啟動器只管理自己放進去的模組，你自己放進 `mods` 的檔案不會被刪掉。
 
+## 鏽錨工具包
+
+啟動器自己寫的小模組（`anchorkit-<版本>.jar`），內建在啟動器裡，鎏金和霜銀用的是同一個檔案，玩《霧宿：追放》時自動放進去。它只修遊戲本身用起來卡卡的地方，和上面的優化模組不重疊：
+
+- **換語言不用等**：在語言選單換語言時只換文字，不重新載入全部資源，不會再看到 Mojang 的載入畫面。
+- **視窗記得位置**：遊戲視窗開在上次關掉的地方，大小一樣；上次是最大化，就再最大化。那個螢幕拔掉了，就回到主螢幕正中間。
+
+每一項都能在遊戲資料夾的 `config/anchorkit.properties` 改成 `false` 關掉。
+
+另外，啟動器會在每個遊戲資料夾裡把這幾個選項改一次，之後你改回來就不會再動：關掉 Ctrl+B 的旁白快捷鍵（旁白本身還在協助工具設定裡）、略過原版的新手提示、略過「按 P 開啟社交互動」的提示，以及不在每次開遊戲時查詢 Realms 的消息。
+
 ## 其他版本
 
 版本選單裡可以選任何正式版。選了 26.3 以外的版本時，啟動器會提醒你**這個版本沒有支援《霧宿：追放》**，改用一般模式遊玩。Fabric 沒有支援的舊版本則以原版啟動。
@@ -121,7 +132,7 @@
 
 想參與開發的話，請先讀[貢獻指南](CONTRIBUTING.md)與霧宿旗下專案共用的 [Mistinn Code Style](CODE_STYLE.md)。
 
-需要 Rust（MSVC 工具鏈）、Node.js 和 Visual Studio Build Tools。先執行一次 `npm ci` 安裝 Tauri CLI。
+需要 Rust（MSVC 工具鏈）、Node.js、Java 25 的 JDK 和 Visual Studio Build Tools。先執行一次 `npm ci` 安裝 Tauri CLI。
 
 ```powershell
 .\build.ps1 test      # 單元測試
@@ -130,6 +141,8 @@
 ```
 
 第一次建置時，`build.ps1` 會執行 `scripts/fetch-mod.ps1`，從模組最新的 Release 下載要內嵌的 JAR（核對 GitHub 記錄的 SHA-256），放在 `src-tauri/resources/mods`。這個資料夾不進版本控制。要內嵌指定版本：`.\scripts\fetch-mod.ps1 -Version 0.1.0`。
+
+鏽錨工具包的原始碼在 `kit/`。每次建置時，`build.ps1` 都會用 `scripts/build-kit.ps1` 建置它（需要 Java 25 的 JDK），放到同一個資料夾；`kit/` 沒有變動時，Gradle 會直接略過。`.\scripts\build-kit.ps1 -Selftest` 會先開一次隱藏、靜音的遊戲，逐項檢查工具包的每個修正。
 
 背景與圖示取自模組的主選單美術。
 

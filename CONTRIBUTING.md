@@ -42,7 +42,7 @@
 
 ## 開發環境
 
-需要 Rust（MSVC 工具鏈）、Node.js 22、Python 3 和 Visual Studio Build Tools。
+需要 Rust（MSVC 工具鏈）、Node.js 22、Python 3、Java 25 的 JDK 和 Visual Studio Build Tools。
 
 ```powershell
 git clone https://github.com/keeiv/mistinn-launcher.git
@@ -52,6 +52,8 @@ npm ci
 ```
 
 第一次建置會從模組最新的 Release 下載要內嵌的 JAR（`scripts/fetch-mod.ps1`），放在不進版本控制的 `src-tauri/resources/mods`。原始碼放在 OneDrive 或含中文的路徑時，一律用 `build.ps1`：它把 Cargo 的輸出放到 `~/.cargo-targets`，並指定 MSVC 工具鏈。
+
+鏽錨工具包（`kit/`，啟動器內嵌的小模組）由 `build.ps1` 每次呼叫 `scripts/build-kit.ps1` 建置，同樣放進 `src-tauri/resources/mods`。它只用遊戲本身的類別，一個 jar 同時給 Fabric 與 NeoForge；新的修正請加在 `config/anchorkit.properties` 的開關底下，並在 `kit/src/selftest` 補上檢查。
 
 ### 編輯器設定
 
@@ -75,7 +77,7 @@ Rust 的 `rustfmt.toml` 與頁面的 `.prettierrc.json` 就是這個倉庫的排
 
 ## 檢查
 
-CI 在每個 Pull Request 跑六組程式檢查，加上三項貢獻檢查，全部通過才能合併。快速的那幾項（排版、ESLint、註釋、名稱）一個指令就能跑完：`npm run check`。提交前請在本機跑一次全部：
+CI 在每個 Pull Request 跑七組程式檢查，加上三項貢獻檢查，全部通過才能合併。快速的那幾項（排版、ESLint、註釋、名稱）一個指令就能跑完：`npm run check`。提交前請在本機跑一次全部：
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -103,6 +105,12 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D w
 
 ```powershell
 .\build.ps1 test
+```
+
+改到 `kit/` 時，再跑一次工具包的自我測試。它會開一個隱藏、靜音的遊戲，逐項檢查每個修正後自己關掉，最長十分鐘：
+
+```powershell
+.\scripts\build-kit.ps1 -Selftest
 ```
 
 格式不對時，`cargo fmt --manifest-path src-tauri/Cargo.toml` 與 `npm run format` 會直接改好。
@@ -172,7 +180,7 @@ PR 說明照模板填寫：問題與變更後的行為、相關 Issue、AI 輔�
 
 ## 發布
 
-不需要手動發布。`Release` 工作流程每小時檢查一次《霧宿：追放》有沒有新的 Release，有的話就建置一個內嵌新模組的啟動器並發布，tag 為 `v<啟動器版本>-mod.<模組版本>`。建置前會把上面六組檢查全部重跑一次；建置後，要發布的那個 exe 本身會再開一次視窗，內嵌的模組版本也必須和 tag 一致。任何一項沒過就不發布。啟動器本身的程式改了要出新版時，把 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 與 `package.json` 的版本號一起調高；合併後一小時內會自動發布，也可以到 Actions 手動執行 `Release`。
+不需要手動發布。`Release` 工作流程每小時檢查一次《霧宿：追放》有沒有新的 Release，有的話就建置一個內嵌新模組的啟動器並發布，tag 為 `v<啟動器版本>-mod.<模組版本>`。建置前會把上面七組檢查全部重跑一次；建置後，要發布的那個 exe 本身會再開一次視窗，內嵌的模組版本也必須和 tag 一致。任何一項沒過就不發布。啟動器本身的程式改了要出新版時，把 `src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 與 `package.json` 的版本號一起調高；合併後一小時內會自動發布，也可以到 Actions 手動執行 `Release`。
 
 ## 回報問題
 

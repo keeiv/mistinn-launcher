@@ -7,3 +7,7 @@ __pycache__/
 dist/
 # the embedded mod is fetched from its release (scripts/fetch-mod.ps1), never committed
 src-tauri/resources/mods/
+# Rust Anchor Kit's build output, Gradle cache and self-test game folder
+kit/build/
+kit/.gradle/
+kit/run/

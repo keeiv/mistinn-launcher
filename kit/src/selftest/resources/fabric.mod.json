@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "anchorkit_selftest",
+  "version": "${version}",
+  "name": "Rust Anchor Kit self-test",
+  "description": "Checks each of the kit's fixes in the game, with its window hidden and its sound off, then closes it. Never shipped.",
+  "license": "AGPL-3.0-only",
+  "environment": "client",
+  "mixins": [
+    {
+      "config": "anchorkit_selftest.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "anchorkit": "*"
+  }
+}

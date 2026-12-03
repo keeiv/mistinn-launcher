@@ -1,0 +1,19 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "AGPL-3.0-only"
+
+[[mods]]
+modId = "anchorkit_selftest"
+version = "${version}"
+displayName = "Rust Anchor Kit self-test"
+description = "Checks each of the kit's fixes in the game, with its window hidden and its sound off, then closes it. Never shipped."
+
+[[dependencies.anchorkit_selftest]]
+modId = "anchorkit"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[mixins]]
+config = "anchorkit_selftest.mixins.json"

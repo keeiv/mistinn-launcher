@@ -5,7 +5,7 @@ use crate::hardware::Hardware;
 use crate::net::{self, Download};
 use crate::presets::{self, Preset};
 use crate::settings::{self, Advanced};
-use crate::{backup, fabric, java, modupdate, mojang, neoforge, pack, paths, playtime, report};
+use crate::{backup, bundled, fabric, java, modupdate, mojang, neoforge, pack, paths, playtime, report};
 use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -185,12 +185,14 @@ pub async fn run(
 			None => neoforge::mod_jar(modupdate::BUILT_IN, &cache).await?,
 		};
 		neoforge::install_mod(&jar, &game_dir)?;
+		// Rust Anchor Kit goes beside it, straight into the mods folder
+		bundled::extract_kit(&game_dir.join("mods"))?;
 		neoforge::no_early_window(&game_dir)?;
 		stage("mods")(1, 1);
 	} else if loader_profile.is_some() {
 		stage("mods")(0, 1);
 		// the gilded mod: a newer release's jar when one is out and plays here, else the built-in one
-		let bundled: Vec<PathBuf> = if !mistinn {
+		let mut bundled: Vec<PathBuf> = if !mistinn {
 			vec![]
 		} else if !request.mod_updates {
 			request.bundled.clone()
@@ -199,6 +201,10 @@ pub async fn run(
 		} else {
 			request.bundled.clone()
 		};
+		// Rust Anchor Kit rides with the 霧宿 mod, installed and cleared out with the bundled jars
+		if mistinn {
+			bundled.push(bundled::extract_kit(&paths::root().join("bundled"))?);
+		}
 		let cache = game_dir.join(".mistinn-mods");
 		std::fs::create_dir_all(&cache)?;
 		let plan = pack::resolve(id, mistinn, &settings, &cache, &bundled).await?;

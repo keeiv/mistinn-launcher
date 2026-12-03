@@ -1,0 +1,143 @@
+plugins {
+	id "net.fabricmc.fabric-loom" version "${loom_version}"
+}
+
+// Rust Anchor Kit: the launcher's own small fixes for the game, put into every 霧宿 instance beside the mod.
+// One jar serves both editions. Fabric reads fabric.mod.json and NeoForge reads META-INF/neoforge.mods.toml,
+// and the code touches nothing but the game's own classes (26.3 ships unobfuscated, so the names are the
+// same under either loader). The jar never starts with "mistinn": the launcher clears those out of a mods
+// folder when it puts the 霧宿 mod in.
+//
+//   gradlew build            the kit's jar, build/libs/anchorkit-<version>.jar
+//   gradlew selftestJar      the self-test's jar, build/libs/anchorkit-selftest-<version>.jar (for a NeoForge run)
+//   gradlew runSelftest      a hidden, silent Fabric client with the kit and the self-test, which checks each fix in
+//                            the game, writes run/selftest/anchorkit-selftest.txt and closes, and fails unless every
+//                            check passed; the 霧宿 mod and Fabric API join it when the launcher's embedded mod is in
+//                            place (or -PmistinnJar=<path>)
+//
+// scripts/build-kit.ps1 builds it for the launcher, and passes -PexternalBuild when the sources sit in a synced
+// (OneDrive) folder: the build output and the self-test's game folder then live under the Gradle user home instead.
+
+def external = project.hasProperty("externalBuild")
+if (external) {
+	layout.buildDirectory = new File(gradle.gradleUserHomeDir, "anchorkit-build")
+}
+def selftestDir = external ? new File(gradle.gradleUserHomeDir, "anchorkit-run/selftest") : file("run/selftest")
+
+base {
+	archivesName = "anchorkit"
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(25)
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+}
+
+sourceSets {
+	selftest {
+		compileClasspath += main.compileClasspath + main.output
+		runtimeClasspath += main.runtimeClasspath + main.output
+	}
+}
+
+// the 霧宿 mod for the self-test run: the one the launcher embeds, unless another is named
+def mistinnJar = project.hasProperty("mistinnJar")
+	? file(project.mistinnJar)
+	: file("../src-tauri/resources/mods/mistinn.jar")
+
+loom {
+	runs {
+		selftest {
+			client()
+			name = "Kit self-test"
+			source sourceSets.selftest
+			runDir = selftestDir.absolutePath
+			programArgs "--username", "Hunter"
+			ideConfigGenerated = false
+			if (mistinnJar.exists()) {
+				// the loader in a dev run does not pick a mod jar off the classpath: it is handed over by path
+				vmArg "-Dfabric.addMods=${mistinnJar.absolutePath}"
+			}
+		}
+	}
+
+	mods {
+		anchorkit {
+			sourceSet sourceSets.main
+		}
+		anchorkit_selftest {
+			sourceSet sourceSets.selftest
+		}
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	if (mistinnJar.exists()) {
+		selftestRuntimeOnly "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	}
+}
+
+processResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching(["fabric.mod.json", "META-INF/neoforge.mods.toml"]) {
+		expand "version": version
+	}
+}
+
+processSelftestResources {
+	def version = project.version
+	inputs.property "version", version
+	filesMatching(["fabric.mod.json", "META-INF/neoforge.mods.toml"]) {
+		expand "version": version
+	}
+}
+
+tasks.register("selftestJar", Jar) {
+	archiveBaseName = "anchorkit-selftest"
+	from sourceSets.selftest.output
+}
+
+// a run starts with no kit settings (so they are written fresh), a saved window place for the window to open at,
+// and, for the 霧宿 mod, its content warning read; it fails unless the self-test's verdict is that every check passed
+tasks.matching { it.name == "runSelftest" }.configureEach {
+	def dir = selftestDir
+	def mod = mistinnJar
+	doFirst {
+		delete fileTree(dir) {
+			include "anchorkit-selftest.txt", "config/anchorkit*.properties"
+		}
+		new File(dir, "config").mkdirs()
+		new File(dir, "config/anchorkit-window.properties").text = "x=137\ny=161\nwidth=1003\nheight=611\nmaximised=false\n"
+		def options = new File(dir, "options.txt")
+		if (!options.exists()) {
+			options.text = "onboardAccessibility:false\nsoundCategory_master:0.0\nlang:en_us\n"
+		}
+		if (mod.exists()) {
+			def inside = new java.util.zip.ZipFile(mod)
+			try {
+				def manifest = new groovy.json.JsonSlurper().parse(inside.getInputStream(inside.getEntry("fabric.mod.json")))
+				new File(dir, "config/mistinn-client.properties").text = "warned_version=${manifest.version}\n"
+			} finally {
+				inside.close()
+			}
+		}
+	}
+	doLast {
+		def result = new File(dir, "anchorkit-selftest.txt")
+		if (!result.exists()) {
+			throw new GradleException("the self-test wrote no verdict: the game closed before it ran (see ${dir}/logs/latest.log)")
+		}
+		def lines = result.readLines("UTF-8")
+		if (lines.isEmpty() || lines.last() != "anchorkit selftest: ok") {
+			throw new GradleException("the self-test failed:\n" + lines.findAll { it.startsWith("FAILED") }.join("\n"))
+		}
+		logger.lifecycle("anchorkit selftest: ok ({} checks)", lines.count { it.startsWith("ok:") })
+	}
+}

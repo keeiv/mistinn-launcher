@@ -70,6 +70,17 @@ Chosen after the popular Fabric performance packs (Fabulously Optimized and othe
 
 A mod with no file for the chosen version is skipped and noted in the game log. The launcher only manages the mods it put there; files you put in `mods` yourself are never removed.
 
+## Rust Anchor Kit
+
+The launcher's own small mod (`anchorkit-<version>.jar`), built into the launcher: one file for both the gilded and the frostsilver edition, put in whenever you play Mistinn: Exile. It fixes only the rough edges of the game itself, and does nothing the mods above already do:
+
+- **Languages switch at once**: choosing a language in the language screen swaps the text only, without reloading every resource, so the Mojang loading screen no longer comes up.
+- **The window remembers its place**: the game's window opens where it was closed, at the same size, and maximised if it was. When that screen has been unplugged, it comes back in the middle of the main one.
+
+Each fix can be turned off in the game folder's `config/anchorkit.properties`, by setting it to `false`.
+
+The launcher also sets a few options once in every game folder, and leaves them alone if you change them back: the narrator's Ctrl+B shortcut off (the narrator itself stays in the accessibility settings), no vanilla tutorial hints, no "press P for social interactions" hint, and no Realms news fetched at every start.
+
 ## Other versions
 
 The version menu lists every full release. For anything other than 26.3 the launcher reminds you that **this version does not support Mistinn: Exile** and plays it plainly. Old versions Fabric does not support start as vanilla.
@@ -123,7 +134,7 @@ Everything lives in a `.mistinn` folder in your Windows roaming application data
 
 To work on the launcher, read the [contributing guide](CONTRIBUTING.en.md) and the [Mistinn Code Style](CODE_STYLE.en.md) shared by every Mistinn project first.
 
-You need Rust (the MSVC toolchain), Node.js and the Visual Studio Build Tools. Run `npm ci` once to install the Tauri CLI.
+You need Rust (the MSVC toolchain), Node.js, a Java 25 JDK and the Visual Studio Build Tools. Run `npm ci` once to install the Tauri CLI.
 
 ```powershell
 .\build.ps1 test      # unit tests
@@ -132,6 +143,8 @@ You need Rust (the MSVC toolchain), Node.js and the Visual Studio Build Tools. R
 ```
 
 On the first build, `build.ps1` runs `scripts/fetch-mod.ps1`, which downloads the jar to embed from the mod's latest release (checked against the SHA-256 GitHub records for it) into `src-tauri/resources/mods`. That folder is not under version control. To embed a given version: `.\scripts\fetch-mod.ps1 -Version 0.1.0`.
+
+Rust Anchor Kit's sources are in `kit/`. Every build, `build.ps1` builds it with `scripts/build-kit.ps1` (which needs a Java 25 JDK) into the same folder; when nothing in `kit/` changed, Gradle skips the work. `.\scripts\build-kit.ps1 -Selftest` first starts a hidden, silent game and checks each of the kit's fixes in it.
 
 The background and icons come from the mod's title-screen art.
 

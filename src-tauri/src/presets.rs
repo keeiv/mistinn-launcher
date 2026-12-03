@@ -114,6 +114,22 @@ pub fn recommended(hw: &Hardware) -> Preset {
 	}
 }
 
+/// Options the launcher sets once in every instance, the ones it made before these were added included: things the
+/// game springs on the player at a bad moment. Each is set once and then left to the player, who may turn it back.
+const ONCE: [(&str, &str); 4] = [
+	// Ctrl+B turns the narrator on in the middle of a fight; it stays in the accessibility settings
+	("narratorHotkey", "false"),
+	// the vanilla tutorial's toasts (move, punch a tree) over the game's own opening
+	("tutorialStep", "none"),
+	// the "press P for social interactions" toast on joining a friend's world
+	("joinedFirstServer", "true"),
+	// Realms news checked over the network at every start, for a title screen that never shows it
+	("realmsNotifications", "false"),
+];
+
+/// The file beside options.txt that lists the once-only options already set there.
+const ONCE_FILE: &str = "mistinn-options-once.txt";
+
 /// Writes the preset's video options into options.txt, keeping every other line the player set.
 pub fn write_options(path: &Path, s: &Settings, first_time: bool) -> std::io::Result<()> {
 	let mut lines: BTreeMap<String, String> = BTreeMap::new();
@@ -141,6 +157,20 @@ pub fn write_options(path: &Path, s: &Settings, first_time: bool) -> std::io::Re
 		set("onboardAccessibility", "false".into());
 		set("skipMultiplayerWarning", "true".into());
 	}
+	let once_file = path.with_file_name(ONCE_FILE);
+	let mut once: Vec<String> = std::fs::read_to_string(&once_file)
+		.unwrap_or_default()
+		.lines()
+		.map(|line| line.trim().to_string())
+		.filter(|line| !line.is_empty())
+		.collect();
+	let before = once.len();
+	for (k, v) in ONCE {
+		if !once.iter().any(|done| done == k) {
+			set(k, v.into());
+			once.push(k.to_string());
+		}
+	}
 	if let Some(parent) = path.parent() {
 		std::fs::create_dir_all(parent)?;
 	}
@@ -148,7 +178,11 @@ pub fn write_options(path: &Path, s: &Settings, first_time: bool) -> std::io::Re
 		let _ = writeln!(text, "{k}:{v}");
 		text
 	});
-	std::fs::write(path, text)
+	std::fs::write(path, text)?;
+	if once.len() != before {
+		std::fs::write(&once_file, once.join("\n") + "\n")?;
+	}
+	Ok(())
 }
 
 #[cfg(test)]
@@ -224,6 +258,31 @@ mod tests {
 		assert!(text.contains("fov:0.5"));
 		assert!(text.contains("renderDistance:6"));
 		assert!(!text.contains("lang:"));
+		std::fs::remove_dir_all(dir).ok();
+	}
+
+	#[test]
+	fn once_only_options_are_set_once_then_left_to_the_player() {
+		let dir = std::env::temp_dir().join(format!("mistinn-options-once-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		let file = dir.join("options.txt");
+		std::fs::create_dir_all(&dir).unwrap();
+		// an instance made before these options were added: the narrator key still on
+		std::fs::write(&file, "narratorHotkey:true\ntutorialStep:movement\n").unwrap();
+		let s = settings(Preset::Normal, &machine(16, 6, 8));
+		write_options(&file, &s, false).unwrap();
+		let text = std::fs::read_to_string(&file).unwrap();
+		assert!(text.contains("narratorHotkey:false"));
+		assert!(text.contains("tutorialStep:none"));
+		assert!(text.contains("joinedFirstServer:true"));
+		assert!(text.contains("realmsNotifications:false"));
+
+		// the player turns the narrator key back on: it stays on
+		std::fs::write(&file, text.replace("narratorHotkey:false", "narratorHotkey:true")).unwrap();
+		write_options(&file, &s, false).unwrap();
+		let text = std::fs::read_to_string(&file).unwrap();
+		assert!(text.contains("narratorHotkey:true"));
+		assert!(text.contains("tutorialStep:none"));
 		std::fs::remove_dir_all(dir).ok();
 	}
 }

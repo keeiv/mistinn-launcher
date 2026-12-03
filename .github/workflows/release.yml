@@ -1,7 +1,7 @@
 name: Release
 
-# Builds the launcher with the latest release of the 霧宿 mod built in, and publishes it as a
-# GitHub Release tagged v<launcher>-mod.<mod>. A new mod release therefore reaches the launcher by
+# Builds the launcher with the latest release of the 霧宿 mod built in (and Rust Anchor Kit, built from kit/), and
+# publishes it as a GitHub Release tagged v<launcher>-mod.<mod>. A new mod release therefore reaches the launcher by
 # itself: this checks every hour, can be run by hand, and runs at once when the mod repository
 # says it has released (a repository_dispatch, which needs a token on that side). When the
 # release for this launcher and this mod already exists, nothing is built. Before building, every check a pull
@@ -97,6 +97,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-mod.ps1 -Version $env:MOD
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Build the embedded kit
+        shell: pwsh
+        run: ./scripts/build-kit.ps1
       - name: Test
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
       - name: Build

@@ -1,0 +1,10 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "life.shizune.anchorkit.selftest.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["QuietSoundMixin", "QuietWindowMixin", "TickMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
