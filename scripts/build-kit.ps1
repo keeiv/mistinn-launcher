@@ -39,11 +39,13 @@ if ($root -match '[^\x00-\x7F]') {
     }
     $work = "$drive\"
 }
+# the Gradle user home the build itself uses: GRADLE_USER_HOME when it is set, else ~/.gradle
+$gradleHome = if ($env:GRADLE_USER_HOME) { $env:GRADLE_USER_HOME } else { Join-Path $HOME ".gradle" }
 if ($root -match 'OneDrive') {
-    $gradleArgs += @("--project-cache-dir", (Join-Path $HOME ".gradle/anchorkit-project-cache"), "-PexternalBuild")
+    $gradleArgs += @("--project-cache-dir", (Join-Path $gradleHome "anchorkit-project-cache"), "-PexternalBuild")
 }
 $kit = Join-Path $work "kit"
-$build = if ($root -match 'OneDrive') { Join-Path $HOME ".gradle/anchorkit-build" } else { Join-Path $kit "build" }
+$build = if ($root -match 'OneDrive') { Join-Path $gradleHome "anchorkit-build" } else { Join-Path $kit "build" }
 
 $version = ((Get-Content (Join-Path $kit "gradle.properties")) | Where-Object { $_ -match '^version\s*=' }) -replace '^version\s*=\s*', ''
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "kit/gradle.properties has no x.y.z version" }
