@@ -520,20 +520,25 @@ static SELFTEST_WINDOW: AtomicBool = AtomicBool::new(false);
 /// How long `--selftest-window` waits for the page before calling the run a failure.
 const SELFTEST_WINDOW_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// The page's word on how it started, under `--selftest-window` (in a normal run it is ignored): ready once
-/// everything it shows has been read in, or the error that stopped it. The run ends with that answer.
+/// A page's word on how it started, under `--selftest-window` (in a normal run it is ignored): ready once
+/// everything it shows has been read in, or the error that stopped it. Once the launcher window is up, the
+/// answer tells its page to open the update window the way the update mark does (`"update"`), and the run
+/// ends when that window has reported in too.
 #[tauri::command]
-fn selftest_report(app: tauri::AppHandle, ok: bool, detail: String) {
+async fn selftest_report(app: tauri::AppHandle, window: tauri::WebviewWindow, ok: bool, detail: String) -> Option<&'static str> {
 	if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
-		return;
+		return None;
 	}
-	if ok {
-		println!("selftest-window: the window is up ({detail})");
-		app.exit(0);
-	} else {
-		eprintln!("selftest-window: the window failed: {detail}");
+	if !ok {
+		eprintln!("selftest-window: the {} window failed: {detail}", window.label());
 		std::process::exit(1);
 	}
+	println!("selftest-window: the {} window is up ({detail})", window.label());
+	if window.label() == "update" {
+		app.exit(0);
+		return None;
+	}
+	Some("update")
 }
 
 /// `--selftest-update`: the update without the window, for automated checks. Asks for a newer
@@ -635,9 +640,11 @@ fn update_info(app: tauri::State<'_, AppState>) -> Option<update::Available> {
 	app.update.lock().unwrap().clone()
 }
 
-/// Opens the update window, or brings it forward when it is already open.
+/// Opens the update window, or brings it forward when it is already open. Async on purpose: on Windows a
+/// window built from a synchronous command waits on the `WebView2` thread that is itself waiting on the
+/// command, and the new window stays white for good.
 #[tauri::command]
-fn update_open(app: tauri::AppHandle) -> Result<(), String> {
+async fn update_open(app: tauri::AppHandle) -> Result<(), String> {
 	if let Some(window) = app.get_webview_window("update") {
 		let _ = window.set_focus();
 		return Ok(());
