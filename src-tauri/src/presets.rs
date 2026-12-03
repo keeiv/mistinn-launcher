@@ -114,16 +114,17 @@ pub fn recommended(hw: &Hardware) -> Preset {
 	}
 }
 
-/// Options the launcher sets once in every instance, the ones it made before these were added included: things the
-/// game springs on the player at a bad moment. Each is set once and then left to the player, who may turn it back.
+/// Options the launcher sets once in every instance, of every version, the ones it made before these were added
+/// included: things the game springs on the player at a bad moment. Each is set once and then left to the player, who
+/// may turn it back.
 const ONCE: [(&str, &str); 4] = [
 	// Ctrl+B turns the narrator on in the middle of a fight; it stays in the accessibility settings
 	("narratorHotkey", "false"),
-	// the vanilla tutorial's toasts (move, punch a tree) over the game's own opening
+	// the vanilla tutorial's toasts (move, punch a tree, craft planks) in the corner through the first minutes
 	("tutorialStep", "none"),
 	// the "press P for social interactions" toast on joining a friend's world
 	("joinedFirstServer", "true"),
-	// Realms news checked over the network at every start, for a title screen that never shows it
+	// Realms news checked over the network at every start; Realms itself stays a click away
 	("realmsNotifications", "false"),
 ];
 
