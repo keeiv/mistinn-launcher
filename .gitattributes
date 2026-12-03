@@ -1,5 +1,8 @@
 # Text is stored with LF line endings and checked out the way the computer likes; the checks read either.
 * text=auto
+# the kit's Gradle wrapper runs as a shell script on Linux and a batch file on Windows
+kit/gradlew     text eol=lf
+*.bat           text eol=crlf
 
 # Pictures, icons, fonts and the embedded mod are never touched as text.
 *.png   binary

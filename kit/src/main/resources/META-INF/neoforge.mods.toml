@@ -1,0 +1,21 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "AGPL-3.0-only"
+
+[[mods]]
+modId = "anchorkit"
+version = "${version}"
+displayName = "Rust Anchor Kit"
+authors = "MoriTeahouse"
+displayURL = "https://moriteahouse.shizune.life/"
+description = "The Mistinn launcher's own small fixes for the game: languages switch without reloading every resource, and the window opens where it was left."
+
+[[dependencies.anchorkit]]
+modId = "minecraft"
+type = "required"
+versionRange = "[26.3,26.4)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[mixins]]
+config = "anchorkit.mixins.json"

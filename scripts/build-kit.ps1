@@ -1,0 +1,73 @@
+﻿# Builds Rust Anchor Kit (kit/) and puts it where the launcher embeds it: src-tauri/resources/mods/anchorkit.jar,
+# with its version in anchorkit.version. build.ps1 runs it before every build; Gradle skips the work when kit/ has
+# not changed. -Selftest first runs the kit's self-test in a hidden, silent game (capped at ten minutes).
+param([switch]$Selftest)
+$ErrorActionPreference = "Stop"
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$gradleArgs = @("--console=plain")
+
+# Minecraft 26.x and its mods need Java 25: keep a JAVA_HOME that is one, else use the usual install
+function Test-Jdk25([string]$jdk) {
+    if (-not $jdk) { return $false }
+    $release = Join-Path $jdk "release"
+    return (Test-Path $release) -and ((Get-Content $release -Raw) -match 'JAVA_VERSION="(2[5-9]|[3-9]\d)')
+}
+if (-not (Test-Jdk25 $env:JAVA_HOME)) {
+    $usual = "C:\Program Files\Java\jdk-25"
+    if (-not (Test-Jdk25 $usual)) { throw "Rust Anchor Kit needs a Java 25 JDK: set JAVA_HOME to one" }
+    $env:JAVA_HOME = $usual
+}
+
+# The Java launcher cannot read a path with non-ASCII letters in it, so such a checkout is mapped to a drive letter;
+# a synced (OneDrive) one keeps Gradle's caches and output under the Gradle user home, out of the sync's way.
+$work = $root
+if ($root -match '[^\x00-\x7F]') {
+    $drive = $null
+    foreach ($line in (subst)) {
+        if ($line -match '^([A-Z]:)\\: => (.+)$' -and $Matches[2].TrimEnd('\') -eq $root.TrimEnd('\')) { $drive = $Matches[1] }
+    }
+    if (-not $drive) {
+        $drive = @("K:", "L:", "Q:", "W:") | Where-Object { -not (Test-Path "$_\") } | Select-Object -First 1
+        if (-not $drive) { throw "no free drive letter to map $root to" }
+        subst $drive $root
+    }
+    $work = "$drive\"
+}
+if ($root -match 'OneDrive') {
+    $gradleArgs += @("--project-cache-dir", (Join-Path $HOME ".gradle/anchorkit-project-cache"), "-PexternalBuild")
+}
+$kit = Join-Path $work "kit"
+$build = if ($root -match 'OneDrive') { Join-Path $HOME ".gradle/anchorkit-build" } else { Join-Path $kit "build" }
+
+$version = ((Get-Content (Join-Path $kit "gradle.properties")) | Where-Object { $_ -match '^version\s*=' }) -replace '^version\s*=\s*', ''
+if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "kit/gradle.properties has no x.y.z version" }
+
+$wrapper = if ($IsWindows -or $env:OS -eq "Windows_NT") { Join-Path $kit "gradlew.bat" } else { Join-Path $kit "gradlew" }
+Push-Location $kit
+try {
+    if ($Selftest) {
+        $process = Start-Process -FilePath $wrapper -ArgumentList ($gradleArgs + @("runSelftest")) -NoNewWindow -PassThru
+        # holding the handle from the start keeps the exit code readable once the process is gone
+        $null = $process.Handle
+        if (-not $process.WaitForExit(10 * 60 * 1000)) {
+            if ($env:OS -eq "Windows_NT") { taskkill /T /F /PID $process.Id | Out-Null } else { $process.Kill($true) }
+            throw "the kit's self-test ran past ten minutes and was stopped"
+        }
+        if ($process.ExitCode -ne 0) { throw "the kit's self-test failed (exit $($process.ExitCode))" }
+    }
+    & $wrapper @gradleArgs build
+    if ($LASTEXITCODE -ne 0) { throw "the kit did not build (exit $LASTEXITCODE)" }
+} finally {
+    Pop-Location
+}
+
+$jar = Join-Path $build "libs/anchorkit-$version.jar"
+if (-not (Test-Path $jar)) { throw "the build left no $jar" }
+$mods = Join-Path $root "src-tauri/resources/mods"
+New-Item -ItemType Directory -Force $mods | Out-Null
+$target = Join-Path $mods "anchorkit.jar"
+Copy-Item $jar "$target.part" -Force
+Move-Item -Force "$target.part" $target
+[System.IO.File]::WriteAllText((Join-Path $mods "anchorkit.version"), $version)
+Write-Output "embedded kit: anchorkit $version"

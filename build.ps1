@@ -13,6 +13,9 @@ try {
         & (Join-Path $PSScriptRoot "scripts/fetch-mod.ps1")
         if (-not $?) { exit 1 }
     }
+    # and so is Rust Anchor Kit, built from kit/ (Gradle skips it when nothing there changed)
+    & (Join-Path $PSScriptRoot "scripts/build-kit.ps1")
+    if (-not $?) { exit 1 }
     if ($Command[0] -eq "test" -or $Command[0] -eq "check") {
         cargo @Command --manifest-path src-tauri/Cargo.toml
     } else {

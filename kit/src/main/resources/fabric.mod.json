@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "anchorkit",
+  "version": "${version}",
+  "name": "Rust Anchor Kit",
+  "description": "The Mistinn launcher's own small fixes for the game: languages switch without reloading every resource, and the window opens where it was left.",
+  "authors": ["MoriTeahouse"],
+  "contact": {
+    "homepage": "https://moriteahouse.shizune.life/"
+  },
+  "license": "AGPL-3.0-only",
+  "environment": "client",
+  "mixins": [
+    {
+      "config": "anchorkit.mixins.json",
+      "environment": "client"
+    }
+  ],
+  "depends": {
+    "minecraft": "~26.3"
+  }
+}

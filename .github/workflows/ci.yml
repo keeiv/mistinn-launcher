@@ -1,6 +1,6 @@
 name: CI
 
-# Every push to main and every pull request runs six checks (see CONTRIBUTING.md); a release runs them all again
+# Every push to main and every pull request runs seven checks (see CONTRIBUTING.md); a release runs them all again
 # before it builds (release.yml calls this workflow):
 #   style    – Rust formatting (rustfmt), the window's script, styles and page (Prettier, ESLint)
 #   comments – module, item and function comments (scripts/check_comments.py)
@@ -10,6 +10,8 @@ name: CI
 #              memory-safety or other advisories in the dependencies (RustSec)
 #   test     – strict Clippy over everything, then the unit tests
 #   window   – the launcher built and its real window opened, until its page says it has started
+#   kit      – Rust Anchor Kit (kit/) played in a hidden, silent game beside the 霧宿 mod, each of its fixes checked
+#              there (no screen and no graphics card: SDL off screen, Mesa drawing in software)
 on:
   push:
     branches: [main]
@@ -91,6 +93,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-mod.ps1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Build the embedded kit
+        shell: pwsh
+        run: ./scripts/build-kit.ps1
       - name: Clippy (strict, with the memory and comment lints in Cargo.toml)
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
       - name: Test
@@ -112,8 +122,57 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: ./scripts/fetch-mod.ps1
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Build the embedded kit
+        shell: pwsh
+        run: ./scripts/build-kit.ps1
       - name: Build the launcher
         run: npx tauri build --no-bundle
       - name: Open the window and wait for its page
         shell: pwsh
         run: ./scripts/selftest-window.ps1
+
+  kit:
+    name: Kit in the game
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+      - name: Fetch the 霧宿 mod to play beside the kit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p src-tauri/resources/mods
+          gh release download --repo keeiv/mistinn-exile --pattern 'mistinn-*.jar' --output src-tauri/resources/mods/mistinn.jar
+      - name: Software rendering
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgl1-mesa-dri libegl1 libegl-mesa0
+      - name: Start the game with the kit and check each fix in it
+        # a game that cannot start does not always exit, so the step is capped
+        timeout-minutes: 12
+        working-directory: kit
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          ALSOFT_DRIVERS: "null"
+        run: ./gradlew runSelftest --no-daemon
+      - if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: kit-selftest
+          path: |
+            kit/run/selftest/anchorkit-selftest.txt
+            kit/run/selftest/logs/
+            kit/run/selftest/crash-reports/
+          if-no-files-found: ignore

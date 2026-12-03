@@ -42,7 +42,7 @@ Comments are for future maintainers: say why the code does what it does; do not 
 
 ## Setup
 
-You need Rust (the MSVC toolchain), Node.js 22, Python 3 and the Visual Studio Build Tools.
+You need Rust (the MSVC toolchain), Node.js 22, Python 3, a Java 25 JDK and the Visual Studio Build Tools.
 
 ```powershell
 git clone https://github.com/keeiv/mistinn-launcher.git
@@ -52,6 +52,8 @@ npm ci
 ```
 
 The first build downloads the jar to embed from the mod's latest release (`scripts/fetch-mod.ps1`) into `src-tauri/resources/mods`, which is not under version control. With the sources in OneDrive or under a path with Chinese characters, always use `build.ps1`: it puts Cargo's output under `~/.cargo-targets` and picks the MSVC toolchain.
+
+Rust Anchor Kit (`kit/`, the small mod the launcher embeds) is built by `build.ps1` through `scripts/build-kit.ps1` every time, into `src-tauri/resources/mods` as well. It touches nothing but the game's own classes, so one jar serves both Fabric and NeoForge; a new fix goes behind its own switch in `config/anchorkit.properties`, with a check for it in `kit/src/selftest`.
 
 ### Editor settings
 
@@ -75,7 +77,7 @@ The repository carries its editor settings, so a fresh clone writes to the rules
 
 ## Checks
 
-CI runs six code checks on every pull request, plus three contribution checks, and all of them must pass. The quick ones (formatting, ESLint, comments, names) run with one command: `npm run check`. Run them all locally before committing:
+CI runs seven code checks on every pull request, plus three contribution checks, and all of them must pass. The quick ones (formatting, ESLint, comments, names) run with one command: `npm run check`. Run them all locally before committing:
 
 ```powershell
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
@@ -103,6 +105,12 @@ cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D w
 
 ```powershell
 .\build.ps1 test
+```
+
+When a change touches `kit/`, run the kit's self-test as well. It starts a hidden, silent game, checks each fix in it and closes, within ten minutes:
+
+```powershell
+.\scripts\build-kit.ps1 -Selftest
 ```
 
 When the formatting is off, `cargo fmt --manifest-path src-tauri/Cargo.toml` and `npm run format` fix it in place.
@@ -172,7 +180,7 @@ Fill in the PR template: the problem and the new behaviour, the related issue, A
 
 ## Releases
 
-Nothing is released by hand. The `Release` workflow checks every hour whether 霧宿：追放 has a new release, and when it has, builds a launcher with the new mod embedded and publishes it as `v<launcher version>-mod.<mod version>`. Before building it runs all six checks above again; after building, the very exe to be published opens its window once more, and the embedded mod version must match the tag. If anything fails, nothing is published. When the launcher's own code changes and needs a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; it is published within the hour after merging, or run `Release` by hand from Actions.
+Nothing is released by hand. The `Release` workflow checks every hour whether 霧宿：追放 has a new release, and when it has, builds a launcher with the new mod embedded and publishes it as `v<launcher version>-mod.<mod version>`. Before building it runs all seven checks above again; after building, the very exe to be published opens its window once more, and the embedded mod version must match the tag. If anything fails, nothing is published. When the launcher's own code changes and needs a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; it is published within the hour after merging, or run `Release` by hand from Actions.
 
 ## Reporting problems
 
