@@ -13,6 +13,7 @@ use crate::{neoforge, net, paths};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -242,22 +243,81 @@ pub fn unplayable(jar: &[u8], edition: Edition, version: &str) -> Option<String>
 
 /// Asks GitHub for `edition`'s latest release and fetches its jar when it is newer than the one
 /// in use and playable here; returns what `edition` should play afterwards. Old fetched jars are
-/// dropped once a newer one is in place. `log` hears what happened.
+/// dropped once a newer one is in place, and so are those the built-in jar has caught up with. A
+/// jar turned away once (its digest or its contents) is not fetched again: the next release, or the
+/// same one uploaded anew, is. `log` hears what happened.
 pub async fn refresh(edition: Edition, log: impl Fn(String)) -> Option<Fetched> {
 	// the check at start and the one before a launch may overlap: one writes, the other waits
 	static ONE_AT_A_TIME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 	let _turn = ONE_AT_A_TIME.lock().await;
+	let folder = dir(edition);
+	drop_caught_up(&folder, edition);
 	let have = version(edition);
 	if let Some(offered) = latest(edition).await.and_then(|r| offer(&r, edition, &have)) {
+		if turned_away(&folder, &offered) {
+			return cached(edition);
+		}
 		match fetch(&offered, edition).await {
 			Ok(path) => {
 				log(format!("[launcher] 霧宿 {} fetched from its release", offered.version));
-				drop_older(&dir(edition), edition, &path);
+				drop_older(&folder, edition, &path);
 			}
-			Err(e) => log(format!("[launcher] 霧宿 {} not taken: {e:#}", offered.version)),
+			Err(Failure::Refused(e)) => {
+				log(format!(
+					"[launcher] 霧宿 {} not taken, and not fetched again: {e:#}",
+					offered.version
+				));
+				turn_away(&folder, &offered);
+			}
+			Err(Failure::Unreached(e)) => log(format!("[launcher] 霧宿 {} not taken: {e:#}", offered.version)),
 		}
 	}
 	cached(edition)
+}
+
+/// The fetched jar of exactly `version`, if one is kept: the frostsilver edition plays its built-in
+/// version from here rather than downloading it again.
+pub fn fetched(edition: Edition, version: &str) -> Option<PathBuf> {
+	let path = dir(edition).join(jar_name(edition, version));
+	path.is_file().then_some(path)
+}
+
+/// The file that lists the jars turned away, one `<version> <sha256>` a line.
+const TURNED_AWAY: &str = "turned-away.txt";
+
+/// Whether this very jar was turned away before.
+fn turned_away(dir: &Path, offered: &Offer) -> bool {
+	let line = format!("{} {}", offered.version, offered.sha256);
+	std::fs::read_to_string(dir.join(TURNED_AWAY)).is_ok_and(|text| text.lines().any(|l| l.trim() == line))
+}
+
+/// Notes that this jar was turned away, so it is not downloaded again at every start.
+fn turn_away(dir: &Path, offered: &Offer) {
+	let mut text = std::fs::read_to_string(dir.join(TURNED_AWAY)).unwrap_or_default();
+	let _ = writeln!(text, "{} {}", offered.version, offered.sha256);
+	let _ = std::fs::create_dir_all(dir);
+	let _ = std::fs::write(dir.join(TURNED_AWAY), text);
+}
+
+/// Removes fetched jars the built-in one has caught up with: every older one, and for the gilded
+/// edition the one of the built-in version too, whose copy is inside the launcher. The frostsilver
+/// one of the built-in version stays until a start takes it (see [`fetched`]).
+fn drop_caught_up(dir: &Path, edition: Edition) {
+	let prefix = jar_name(edition, "");
+	let prefix = prefix.trim_end_matches(".jar");
+	let Ok(entries) = std::fs::read_dir(dir) else { return };
+	for entry in entries.flatten() {
+		let name = entry.file_name().to_string_lossy().to_string();
+		let Some(version) = name.strip_prefix(prefix).and_then(|n| n.strip_suffix(".jar")) else {
+			continue;
+		};
+		if parse(version).is_none() || newer(version, BUILT_IN) {
+			continue;
+		}
+		if version != BUILT_IN || edition == Edition::Gilded {
+			let _ = std::fs::remove_file(entry.path());
+		}
+	}
 }
 
 /// The latest release of `edition`, or `None` on any failure.
@@ -276,9 +336,36 @@ async fn latest(edition: Edition) -> Option<Release> {
 	response.json().await.ok()
 }
 
+/// Why a fetch came to nothing.
+enum Failure {
+	/// The jar arrived and was not right: another try would bring the same jar.
+	Refused(anyhow::Error),
+	/// The jar could not be fetched or kept; another try may work.
+	Unreached(anyhow::Error),
+}
+
 /// Downloads an offered jar, keeps it only when its SHA-256 matches and it plays here, and returns
 /// where it is.
-async fn fetch(offered: &Offer, edition: Edition) -> Result<PathBuf> {
+async fn fetch(offered: &Offer, edition: Edition) -> std::result::Result<PathBuf, Failure> {
+	let bytes = download(offered).await.map_err(Failure::Unreached)?;
+	if bytes.len() as u64 > MAX_SIZE {
+		return Err(Failure::Refused(anyhow::anyhow!("{} is larger than any real build", offered.name)));
+	}
+	let got = hex::encode(Sha256::digest(&bytes));
+	if got != offered.sha256 {
+		return Err(Failure::Refused(anyhow::anyhow!(
+			"{} does not match its recorded SHA-256",
+			offered.name
+		)));
+	}
+	if let Some(why) = unplayable(&bytes, edition, &offered.version) {
+		return Err(Failure::Refused(anyhow::anyhow!("{}: {why}", offered.name)));
+	}
+	keep(&dir(edition), &offered.name, &bytes).map_err(Failure::Unreached)
+}
+
+/// The bytes of an offered jar.
+async fn download(offered: &Offer) -> Result<Vec<u8>> {
 	let response = net::client()
 		.get(&offered.url)
 		.send()
@@ -287,23 +374,16 @@ async fn fetch(offered: &Offer, edition: Edition) -> Result<PathBuf> {
 	if !response.status().is_success() {
 		bail!("{} answered {}", offered.url, response.status());
 	}
-	let bytes = response.bytes().await?;
-	if bytes.len() as u64 > MAX_SIZE {
-		bail!("{} is larger than any real build", offered.name);
-	}
-	let got = hex::encode(Sha256::digest(&bytes));
-	if got != offered.sha256 {
-		bail!("{} does not match its recorded SHA-256", offered.name);
-	}
-	if let Some(why) = unplayable(&bytes, edition, &offered.version) {
-		bail!("{}: {why}", offered.name);
-	}
-	let dir = dir(edition);
-	std::fs::create_dir_all(&dir)?;
-	let path = dir.join(&offered.name);
+	Ok(response.bytes().await?.to_vec())
+}
+
+/// Writes a checked jar into `dir` and returns where it is.
+fn keep(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
+	std::fs::create_dir_all(dir)?;
+	let path = dir.join(name);
 	// written beside it and renamed, so a half-written jar is never played
-	let partial = dir.join(format!("{}.part", offered.name));
-	std::fs::write(&partial, &bytes)?;
+	let partial = dir.join(format!("{name}.part"));
+	std::fs::write(&partial, bytes)?;
 	std::fs::rename(&partial, &path)?;
 	Ok(path)
 }

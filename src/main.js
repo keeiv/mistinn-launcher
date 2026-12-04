@@ -281,7 +281,7 @@ function when(seconds) {
 async function loadInstance() {
 	const version = $("version").value;
 	try {
-		renderInstance(await invoke("instance_info", { version }));
+		renderInstance(await invoke("instance_info", { version, edition: edition() }));
 	} catch {
 		renderInstance(null);
 	}
@@ -326,7 +326,7 @@ function renderInstance(info) {
 			restore.textContent = "還原中…";
 			try {
 				showError("");
-				renderInstance(await invoke("restore_backup", { version: $("version").value, name: b.name }));
+				renderInstance(await invoke("restore_backup", { version: $("version").value, edition: edition(), name: b.name }));
 				$("adv-note").textContent = `已還原 ${when(b.time)} 的世界。`;
 			} catch (e) {
 				showError(String(e));
@@ -399,7 +399,7 @@ function showCrash(outcome) {
 async function exportReport() {
 	try {
 		showError("");
-		const path = await invoke("export_report", { version: $("version").value });
+		const path = await invoke("export_report", { version: $("version").value, edition: edition() });
 		$("progress").hidden = false;
 		$("progress-text").textContent = `問題回報已存到 ${path}`;
 	} catch (e) {
@@ -627,7 +627,8 @@ function wireWindow() {
 
 /** Loads the launcher's state and wires up the window. */
 async function main() {
-	initEditions(null);
+	// the other edition keeps its own worlds and backups
+	initEditions(() => state && loadInstance());
 	wireWindow();
 	state = await invoke("state");
 	preset = state.recommended;
@@ -674,7 +675,7 @@ async function main() {
 	$("invite").addEventListener("input", checkInvite);
 	$("join-go").addEventListener("click", () => play($("invite").value.trim()));
 	$("ms-login").addEventListener("click", microsoftLogin);
-	$("open-folder").addEventListener("click", () => invoke("open_instance", { version: $("version").value }));
+	$("open-folder").addEventListener("click", () => invoke("open_instance", { version: $("version").value, edition: edition() }));
 	$("skin-pick").addEventListener("click", () => $("skin-file").click());
 	$("skin-file").addEventListener("change", async () => {
 		const file = $("skin-file").files[0];
