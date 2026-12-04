@@ -5,6 +5,7 @@
 //! gilded mod built into this launcher, so the two editions can always play together.
 
 use crate::fabric::Profile;
+use crate::launch::Edition;
 use crate::net::{self, Download};
 use crate::paths;
 use anyhow::{anyhow, bail, Context, Result};
@@ -125,10 +126,28 @@ pub fn profile() -> Result<Profile> {
 	})
 }
 
-/// The frostsilver mod of a version, fetched from its GitHub release into `cache`.
+/// The frostsilver mod of a version in `cache`: moved there from the fetched releases when one of
+/// that version was fetched already (a launcher built after the release it once fetched), else
+/// downloaded from its GitHub release. Jars of other versions left in `cache` go.
 pub async fn mod_jar(version: &str, cache: &Path) -> Result<PathBuf> {
-	let name = format!("mistinn-neoforge-{version}.jar");
+	let name = crate::modupdate::jar_name(Edition::Frostsilver, version);
 	let path = cache.join(&name);
+	if !path.exists() {
+		if let Some(fetched) = crate::modupdate::fetched(Edition::Frostsilver, version) {
+			std::fs::create_dir_all(cache)?;
+			if std::fs::rename(&fetched, &path).is_err() {
+				std::fs::copy(&fetched, &path)?;
+				let _ = std::fs::remove_file(&fetched);
+			}
+		}
+	}
+	for entry in std::fs::read_dir(cache).into_iter().flatten().flatten() {
+		let other = entry.file_name().to_string_lossy().to_string();
+		let jar = Path::new(&other).extension().is_some_and(|e| e.eq_ignore_ascii_case("jar"));
+		if other != name && other.starts_with("mistinn-neoforge-") && jar {
+			let _ = std::fs::remove_file(entry.path());
+		}
+	}
 	net::fetch_all(
 		vec![Download {
 			url: format!("{RELEASES}/v{version}/{name}"),

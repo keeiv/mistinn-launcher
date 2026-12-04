@@ -385,10 +385,19 @@ async fn play(
 	result
 }
 
+/// The folder a version of an edition plays in: the frostsilver edition always plays the 霧宿 version, whatever
+/// version the picker shows.
+fn instance_of(version: &str, edition: Option<launch::Edition>) -> String {
+	match edition.unwrap_or_default() {
+		launch::Edition::Frostsilver => launch::instance_for(launch::MISTINN_VERSION, launch::Edition::Frostsilver),
+		launch::Edition::Gilded => launch::instance_id(version),
+	}
+}
+
 /// Opens a version's game folder in the file manager.
 #[tauri::command]
-fn open_instance(version: String) -> Result<(), String> {
-	let dir = paths::instance(&launch::instance_id(&version));
+fn open_instance(version: String, edition: Option<launch::Edition>) -> Result<(), String> {
+	let dir = paths::instance(&instance_of(&version, edition));
 	std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
 		.arg(dir)
@@ -406,8 +415,8 @@ fn open_crash_report(app: tauri::State<'_, AppState>) -> Result<(), String> {
 
 /// Packs a problem report for a version, shows it in the file manager and returns where it is.
 #[tauri::command]
-fn export_report(app: tauri::State<'_, AppState>, version: String) -> Result<String, String> {
-	let instance = launch::instance_id(&version);
+fn export_report(app: tauri::State<'_, AppState>, version: String, edition: Option<launch::Edition>) -> Result<String, String> {
+	let instance = instance_of(&version, edition);
 	let game_dir = paths::instance(&instance);
 	let notes = [
 		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
@@ -464,8 +473,8 @@ struct InstanceInfo {
 
 /// Time played and world backups of a version.
 #[tauri::command]
-fn instance_info(version: String) -> InstanceInfo {
-	let instance = launch::instance_id(&version);
+fn instance_info(version: String, edition: Option<launch::Edition>) -> InstanceInfo {
+	let instance = instance_of(&version, edition);
 	let played = playtime::get(&instance);
 	InstanceInfo {
 		played_seconds: played.seconds,
@@ -476,7 +485,12 @@ fn instance_info(version: String) -> InstanceInfo {
 
 /// Puts a world backup back for a version; not while a game is starting or running.
 #[tauri::command]
-async fn restore_backup(app: tauri::AppHandle, version: String, name: String) -> Result<InstanceInfo, String> {
+async fn restore_backup(
+	app: tauri::AppHandle,
+	version: String,
+	edition: Option<launch::Edition>,
+	name: String,
+) -> Result<InstanceInfo, String> {
 	let state = app.state::<AppState>();
 	{
 		let mut busy = state.launching.lock().unwrap();
@@ -485,14 +499,14 @@ async fn restore_backup(app: tauri::AppHandle, version: String, name: String) ->
 		}
 		*busy = true;
 	}
-	let instance = launch::instance_id(&version);
+	let instance = instance_of(&version, edition);
 	let game_dir = paths::instance(&instance);
 	let result = tokio::task::spawn_blocking(move || backup::restore(&instance, &game_dir, &name))
 		.await
 		.map_err(|e| e.to_string())
 		.and_then(|r| r.map_err(|e| format!("{e:#}")));
 	*state.launching.lock().unwrap() = false;
-	result.map(|()| instance_info(version))
+	result.map(|()| instance_info(version, edition))
 }
 
 /// The mod's latest releases for the news card; empty when GitHub cannot be reached.

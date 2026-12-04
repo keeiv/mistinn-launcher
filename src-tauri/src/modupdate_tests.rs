@@ -159,6 +159,48 @@ fn the_newest_fetched_jar_wins_and_the_built_in_one_is_never_beaten_by_older() {
 	std::fs::remove_dir_all(&dir).unwrap();
 }
 
+/// Fetched jars the built-in one has caught up with go: the gilded one of the built-in version too, the frostsilver
+/// one of it only once a start has taken it; newer ones stay.
+#[test]
+fn jars_the_built_in_one_caught_up_with_are_dropped() {
+	let dir = std::env::temp_dir().join(format!("mistinn-caught-up-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	std::fs::create_dir_all(&dir).unwrap();
+	let next = next_patch();
+	for edition in [Edition::Gilded, Edition::Frostsilver] {
+		for version in ["0.0.1", BUILT_IN, next.as_str()] {
+			std::fs::write(dir.join(jar_name(edition, version)), b"x").unwrap();
+		}
+	}
+	drop_caught_up(&dir, Edition::Gilded);
+	drop_caught_up(&dir, Edition::Frostsilver);
+	assert!(!dir.join(jar_name(Edition::Gilded, "0.0.1")).exists());
+	assert!(!dir.join(jar_name(Edition::Gilded, BUILT_IN)).exists());
+	assert!(dir.join(jar_name(Edition::Gilded, &next)).exists());
+	assert!(!dir.join(jar_name(Edition::Frostsilver, "0.0.1")).exists());
+	assert!(dir.join(jar_name(Edition::Frostsilver, BUILT_IN)).exists());
+	assert!(dir.join(jar_name(Edition::Frostsilver, &next)).exists());
+	std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A jar turned away is remembered by version and digest: the same upload is not fetched again, a new one is.
+#[test]
+fn a_jar_turned_away_is_not_fetched_again() {
+	let dir = std::env::temp_dir().join(format!("mistinn-turned-away-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	let next = next_patch();
+	let offered = offer(&release(Edition::Frostsilver, &next, Some(DIGEST)), Edition::Frostsilver, BUILT_IN).unwrap();
+	assert!(!turned_away(&dir, &offered));
+	turn_away(&dir, &offered);
+	assert!(turned_away(&dir, &offered));
+	let reuploaded = Offer {
+		sha256: "0".repeat(64),
+		..offered.clone()
+	};
+	assert!(!turned_away(&dir, &reuploaded));
+	std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// The jars of real releases, in the folder `MISTINN_RELEASE_JARS` names, play here: run by hand
 /// before a launcher release, with `cargo test -- --ignored`.
 #[test]
