@@ -108,10 +108,15 @@ pub fn create(instance: &str, game_dir: &Path, force: bool) -> Result<Option<Bac
 	create_in(&folder(instance), game_dir, force)
 }
 
-/// [`create`] into a given backup folder. A forced backup is the one taken before a restore, so it
-/// must hold every world file: one that cannot be read stops it, where a start would skip it.
+/// [`create`] into a given backup folder.
 fn create_in(dir: &Path, game_dir: &Path, force: bool) -> Result<Option<Backup>> {
-	let saves = game_dir.join("saves");
+	create_from(dir, &game_dir.join("saves"), force)
+}
+
+/// Backs up the folder `saves` (every world, or one) into the backup folder `dir`. A forced backup is the one taken
+/// before a restore, so it must hold every world file: one that cannot be read stops it, where a start would skip it.
+fn create_from(dir: &Path, saves: &Path, force: bool) -> Result<Option<Backup>> {
+	let saves = saves.to_path_buf();
 	let list = files(&saves);
 	if list.is_empty() {
 		return Ok(None);
@@ -210,6 +215,12 @@ pub fn restore(instance: &str, game_dir: &Path, name: &str) -> Result<()> {
 
 /// [`restore`] from a given backup folder.
 fn restore_in(dir: &Path, game_dir: &Path, name: &str) -> Result<()> {
+	restore_into(dir, &game_dir.join("saves"), name)
+}
+
+/// Puts a backup from the backup folder `dir` back in place of the folder `saves` (every world, or one), the folder
+/// there now backed up first and swapped out by renaming.
+fn restore_into(dir: &Path, saves: &Path, name: &str) -> Result<()> {
 	if time_of(name).is_none() {
 		bail!("這不是啟動器做的備份：{name}");
 	}
@@ -217,16 +228,20 @@ fn restore_in(dir: &Path, game_dir: &Path, name: &str) -> Result<()> {
 	if !source.is_file() {
 		bail!("找不到這份備份，可能已經被較新的備份取代了。");
 	}
-	let saves = game_dir.join("saves");
-	let staging = game_dir.join("saves.restoring");
-	let aside = game_dir.join("saves.replaced");
+	let saves = saves.to_path_buf();
+	let mut staging = saves.clone().into_os_string();
+	staging.push(".restoring");
+	let staging = PathBuf::from(staging);
+	let mut aside = saves.clone().into_os_string();
+	aside.push(".replaced");
+	let aside = PathBuf::from(aside);
 	let _ = std::fs::remove_dir_all(&staging);
 	if let Err(e) = unpack(&source, &staging) {
 		let _ = std::fs::remove_dir_all(&staging);
 		return Err(e.context(format!("unpacking {name}")));
 	}
 	if saves.exists() {
-		if let Err(e) = create_in(dir, game_dir, true) {
+		if let Err(e) = create_from(dir, &saves, true) {
 			let _ = std::fs::remove_dir_all(&staging);
 			return Err(e.context("backing up the worlds there now"));
 		}
@@ -245,6 +260,26 @@ fn restore_in(dir: &Path, game_dir: &Path, name: &str) -> Result<()> {
 	// the replaced worlds are in the backup just taken; this copy only cost the space
 	let _ = std::fs::remove_dir_all(&aside);
 	Ok(())
+}
+
+/// Where the backups of one world are kept: apart from the backups of every world, in a folder of their own.
+fn world_folder(instance: &str, world: &str) -> PathBuf {
+	folder(instance).join("worlds").join(world)
+}
+
+/// The backups of one world, newest first.
+pub fn list_world(instance: &str, world: &str) -> Vec<Backup> {
+	list_in(&world_folder(instance, world))
+}
+
+/// Backs up one world of `game_dir` now, whether or not it changed.
+pub fn create_world(instance: &str, game_dir: &Path, world: &str) -> Result<Option<Backup>> {
+	create_from(&world_folder(instance, world), &game_dir.join("saves").join(world), true)
+}
+
+/// Puts a backup of one world back in its place, the world there now backed up first; the other worlds stay as they are.
+pub fn restore_world(instance: &str, game_dir: &Path, world: &str, name: &str) -> Result<()> {
+	restore_into(&world_folder(instance, world), &game_dir.join("saves").join(world), name)
 }
 
 /// Unpacks a backup into `into`, refusing any entry that would land outside it.
@@ -343,6 +378,35 @@ mod tests {
 
 		assert!(restore_in(&store, &game, "../evil.zip").is_err());
 		assert!(restore_in(&store, &game, "1.zip").is_err());
+		let _ = std::fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn one_world_restores_and_the_others_stay() {
+		let root = scratch("one-world");
+		let saves = root.join("game").join("saves");
+		let (kept, other) = (saves.join("Kept"), saves.join("Other"));
+		std::fs::create_dir_all(&kept).unwrap();
+		std::fs::create_dir_all(&other).unwrap();
+		std::fs::write(kept.join("level.dat"), b"first").unwrap();
+		std::fs::write(other.join("level.dat"), b"other").unwrap();
+		let store = root.join("backups").join("worlds").join("Kept");
+
+		let first = create_from(&store, &kept, true).unwrap().expect("a backup of one world");
+		std::fs::write(kept.join("level.dat"), b"changed").unwrap();
+		std::fs::write(other.join("level.dat"), b"other, later").unwrap();
+		restore_into(&store, &kept, &first.name).unwrap();
+
+		assert_eq!(std::fs::read(kept.join("level.dat")).unwrap(), b"first");
+		// the world beside it is left exactly as it was
+		assert_eq!(std::fs::read(other.join("level.dat")).unwrap(), b"other, later");
+		assert!(!saves.join("Kept.restoring").exists());
+		assert!(!saves.join("Kept.replaced").exists());
+		// the world as it was before the restore is the newest backup of it
+		let newest = &list_in(&store)[0];
+		let undo = root.join("undo");
+		unpack(&store.join(&newest.name), &undo).unwrap();
+		assert_eq!(std::fs::read(undo.join("level.dat")).unwrap(), b"changed");
 		let _ = std::fs::remove_dir_all(&root);
 	}
 

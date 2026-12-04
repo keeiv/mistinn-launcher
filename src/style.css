@@ -1033,6 +1033,149 @@ input:focus-visible,
 	color: var(--warn);
 }
 
+/* ── Continue: straight into the world played last ── */
+.continue {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	width: 100%;
+	padding: 8px 14px;
+	font: inherit;
+	text-align: left;
+	color: var(--ink);
+	background: rgba(21, 22, 31, 0.88);
+	border: var(--px) solid var(--line);
+	cursor: pointer;
+}
+.continue[hidden] {
+	display: none;
+}
+.continue:hover {
+	border-color: var(--accent);
+}
+.continue:disabled {
+	color: var(--ink-dim);
+	cursor: default;
+	border-color: var(--line);
+}
+.continue:focus-visible {
+	outline: var(--px) solid var(--accent);
+	outline-offset: 2px;
+}
+.continue-label {
+	color: var(--accent-light);
+	font-size: 14px;
+}
+.continue-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.continue .note {
+	font-size: 12px;
+}
+
+/* ── Worlds ── */
+.world-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.world {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 6px 8px;
+	background: var(--night-2);
+}
+.world-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.world-name {
+	color: var(--ink);
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.world-head .note {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+}
+.world-head .link {
+	font-size: 13px;
+}
+.world-detail {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-top: 4px;
+}
+.world-detail[hidden] {
+	display: none;
+}
+.world-detail .backup {
+	background: var(--night);
+}
+
+/* ── Screenshots: a wall of the newest, and a closer look at one ── */
+.shot-wall {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 6px;
+}
+.shot {
+	display: block;
+	padding: 0;
+	aspect-ratio: 16 / 9;
+	overflow: hidden;
+	background: var(--night-2);
+	border: var(--px) solid var(--line);
+	cursor: zoom-in;
+}
+.shot:hover {
+	border-color: var(--accent);
+}
+.shot:focus-visible {
+	outline: var(--px) solid var(--accent);
+	outline-offset: 2px;
+}
+.shot img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	image-rendering: auto;
+}
+.shot-view {
+	align-content: center;
+	gap: 10px;
+	background: rgba(6, 6, 10, 0.88);
+	z-index: 12;
+}
+.shot-figure {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	max-width: calc(100vw - 80px);
+}
+.shot-figure img {
+	max-width: 100%;
+	max-height: calc(100vh - 150px);
+	border: var(--px) solid var(--line);
+	user-select: none;
+}
+.shot-actions {
+	justify-content: center;
+}
+
 /* a game that went wrong */
 .crash {
 	display: flex;

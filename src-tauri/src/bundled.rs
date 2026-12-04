@@ -33,6 +33,27 @@ pub fn extract_kit(dir: &Path) -> Result<PathBuf> {
 	Ok(path)
 }
 
+/// Sets switches in Rust Anchor Kit's settings file of the instance in `game_dir`: each named line is put in, replaced
+/// if it is there, and the rest of the file (the player's own switches, the notes on each) stays as it is. A file not
+/// there yet is left for the kit to write, every switch on, these lines then set.
+pub fn kit_switches(game_dir: &Path, switches: &[(&str, bool)]) -> Result<()> {
+	let file = game_dir.join("config").join("anchorkit.properties");
+	let text = std::fs::read_to_string(&file).unwrap_or_default();
+	let mut lines: Vec<String> = text
+		.lines()
+		.filter(|line| {
+			!switches
+				.iter()
+				.any(|(key, _)| line.split_once('=').is_some_and(|(k, _)| k.trim() == *key))
+		})
+		.map(String::from)
+		.collect();
+	lines.extend(switches.iter().map(|(key, on)| format!("{key}={on}")));
+	std::fs::create_dir_all(game_dir.join("config"))?;
+	std::fs::write(&file, lines.join("\n") + "\n")?;
+	Ok(())
+}
+
 /// Removes every `<prefix>*.jar` in `dir` but `keep`: an update leaves no stale copy behind.
 fn remove_other_versions(dir: &Path, prefix: &str, keep: &str) {
 	let Ok(entries) = std::fs::read_dir(dir) else { return };

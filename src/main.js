@@ -4,6 +4,7 @@
  */
 
 import { edition, initEditions } from "./editions.js";
+import { initLibrary, loadShots, loadWorlds } from "./library.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : mockInvoke;
@@ -20,7 +21,22 @@ const STAGES = {
 	mods: "安裝模組",
 	backup: "備份世界",
 	start: "啟動遊戲",
+	loading: "遊戲載入中",
+	ready: "遊戲已開啟，啟動器先退到一旁",
 };
+
+/** The panels that open in the same place, of which one shows at a time. */
+const SHEETS = ["log", "advanced", "worlds", "shots"];
+
+/** Opens one panel and closes the others, or closes it when it was open. */
+function toggleSheet(id) {
+	const opening = $(id).hidden;
+	for (const other of SHEETS) $(other).hidden = true;
+	$(id).hidden = !opening;
+	if (!opening) return;
+	if (id === "worlds") loadWorlds();
+	if (id === "shots") loadShots();
+}
 
 let state = null;
 let preset = "normal";
@@ -101,6 +117,7 @@ function renderAccounts(list) {
 		box.append(row);
 	});
 	$("play").disabled = !list.length;
+	$("continue").disabled = !list.length;
 	const chosen = list[account];
 	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
 	drawFace($("account-face"), chosen ? chosen.skin : null);
@@ -285,6 +302,8 @@ async function loadInstance() {
 	} catch {
 		renderInstance(null);
 	}
+	loadWorlds();
+	if (!$("shots").hidden) loadShots();
 }
 
 /** Shows a version's play time by the picker and its backups in the advanced settings. */
@@ -352,6 +371,8 @@ function renderAdvanced() {
 	$("adv-args").value = a.jvm_args;
 	$("adv-java").value = a.java_path;
 	$("adv-backups").checked = a.backups;
+	$("adv-quiet-background").checked = a.quiet_background;
+	$("adv-quiet-prompts").checked = a.quiet_prompts;
 }
 
 /** Saves the advanced settings form; the Rust side checks it and answers with what it kept. */
@@ -377,6 +398,8 @@ function advancedFromForm() {
 		jvm_args: $("adv-args").value,
 		java_path: $("adv-java").value,
 		backups: $("adv-backups").checked,
+		quiet_background: $("adv-quiet-background").checked,
+		quiet_prompts: $("adv-quiet-prompts").checked,
 	};
 }
 
@@ -513,12 +536,13 @@ function showError(message) {
 
 /**
  * Starts the game with the chosen version, way to play and account, showing progress until it
- * closes. With an invite it starts 霧宿 and goes straight into the friend's room.
+ * closes. With an invite it starts 霧宿 and goes straight into the friend's room; with a world, into that world.
  */
-async function play(invite) {
+async function play(invite, world) {
 	showError("");
 	$("crash").hidden = true;
 	$("play").disabled = true;
+	$("continue").disabled = true;
 	$("join-go").disabled = true;
 	$("progress").hidden = false;
 	$("progress-text").textContent = "準備中…";
@@ -526,7 +550,14 @@ async function play(invite) {
 		// the frostsilver edition plays the 霧宿 version only, on NeoForge
 		const frost = edition() === "frostsilver";
 		const version = invite || frost ? state.mistinn_version : $("version").value;
-		const outcome = await invoke("play", { version, preset, account, invite: invite || null, edition: edition() });
+		const outcome = await invoke("play", {
+			version,
+			preset,
+			account,
+			invite: invite || null,
+			edition: edition(),
+			world: world || null,
+		});
 		if (outcome && outcome.crashed) {
 			$("progress").hidden = true;
 			showCrash(outcome);
@@ -538,6 +569,7 @@ async function play(invite) {
 		$("progress").hidden = true;
 	} finally {
 		$("play").disabled = false;
+		$("continue").disabled = !accounts.length;
 		checkInvite();
 		loadInstance();
 	}
@@ -630,6 +662,18 @@ async function main() {
 	// the other edition keeps its own worlds and backups
 	initEditions(() => state && loadInstance());
 	wireWindow();
+	initLibrary({
+		$,
+		invoke,
+		edition,
+		showError,
+		ago,
+		when,
+		duration,
+		play: (invite, world) => play(invite, world),
+		version: () => $("version").value,
+		mistinnVersion: () => state.mistinn_version,
+	});
 	state = await invoke("state");
 	preset = state.recommended;
 	const hw = state.hardware;
@@ -676,6 +720,9 @@ async function main() {
 	$("join-go").addEventListener("click", () => play($("invite").value.trim()));
 	$("ms-login").addEventListener("click", microsoftLogin);
 	$("open-folder").addEventListener("click", () => invoke("open_instance", { version: $("version").value, edition: edition() }));
+	$("open-mods").addEventListener("click", () =>
+		invoke("open_mods", { version: $("version").value, edition: edition() }).catch((e) => showError(String(e))),
+	);
 	$("skin-pick").addEventListener("click", () => $("skin-file").click());
 	$("skin-file").addEventListener("change", async () => {
 		const file = $("skin-file").files[0];
@@ -705,22 +752,22 @@ async function main() {
 		renderAccounts(await invoke("clear_skin", { index: skinFor }));
 		openSkin(keep);
 	});
-	// the log and the advanced settings sit in the same place, so one closes the other
-	$("toggle-log").addEventListener("click", () => {
-		$("log").hidden = !$("log").hidden;
-		$("advanced").hidden = true;
-	});
-	$("toggle-advanced").addEventListener("click", () => {
-		$("advanced").hidden = !$("advanced").hidden;
-		$("log").hidden = true;
-	});
+	// the log, the advanced settings, the worlds and the screenshots sit in the same place, so one closes the others
+	$("toggle-log").addEventListener("click", () => toggleSheet("log"));
+	$("toggle-advanced").addEventListener("click", () => toggleSheet("advanced"));
+	$("toggle-worlds").addEventListener("click", () => toggleSheet("worlds"));
+	$("toggle-shots").addEventListener("click", () => toggleSheet("shots"));
 	$("advanced-close").addEventListener("click", () => ($("advanced").hidden = true));
+	$("worlds-close").addEventListener("click", () => ($("worlds").hidden = true));
+	$("shots-close").addEventListener("click", () => ($("shots").hidden = true));
 	$("export-report").addEventListener("click", exportReport);
 	$("crash-export").addEventListener("click", exportReport);
 	$("crash-open").addEventListener("click", () => invoke("open_crash_report").catch((e) => showError(String(e))));
 	$("crash-close").addEventListener("click", () => ($("crash").hidden = true));
 	$("adv-save").addEventListener("click", () => saveAdvanced(advancedFromForm()));
-	$("adv-reset").addEventListener("click", () => saveAdvanced({ memory_mb: null, jvm_args: "", java_path: "", backups: true }));
+	$("adv-reset").addEventListener("click", () =>
+		saveAdvanced({ memory_mb: null, jvm_args: "", java_path: "", backups: true, quiet_background: true, quiet_prompts: true }),
+	);
 	$("presets").addEventListener("click", renderAdvanced);
 	$("news-toggle").addEventListener("click", () => setNewsOpen($("news-body").hidden));
 
@@ -730,8 +777,8 @@ async function main() {
 	listen("progress", ({ payload }) => {
 		const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;
 		$("bar-fill").style.width = pct + "%";
-		$("progress-text").textContent =
-			`${STAGES[payload.stage] || payload.stage} ${payload.total > 1 ? `${payload.done}/${payload.total}` : ""}`;
+		const count = payload.stage === "loading" ? `${payload.done}%` : payload.total > 1 ? `${payload.done}/${payload.total}` : "";
+		$("progress-text").textContent = `${STAGES[payload.stage] || payload.stage} ${count}`;
 	});
 	listen("game-log", ({ payload }) => {
 		const log = $("log");
@@ -774,7 +821,7 @@ function mockInvoke(command) {
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
 			mod_version: "0.1.14",
-			advanced: { memory_mb: null, jvm_args: "", java_path: "", backups: true },
+			advanced: { memory_mb: null, jvm_args: "", java_path: "", backups: true, quiet_background: true, quiet_prompts: true },
 			max_memory_mb: 14848,
 		},
 		instance_info: {
@@ -802,6 +849,37 @@ function mockInvoke(command) {
 			},
 		],
 		export_report: "reports/mistinn-report-1764590000.zip",
+		worlds: [
+			{
+				folder: "鏽錨站",
+				name: "鏽錨站",
+				last_played: Date.now() / 1000 - 7200,
+				seconds: 45300,
+				size: 48234496,
+				last: true,
+				backups: [{ name: "1764590000.zip", time: Date.now() / 1000 - 7300, size: 48234496 }],
+			},
+			{
+				folder: "New World",
+				name: "New World",
+				last_played: Date.now() / 1000 - 400000,
+				seconds: 0,
+				size: 9123456,
+				last: false,
+				backups: [],
+			},
+		],
+		// the page's own pictures stand in for screenshots
+		screenshots: [
+			{
+				name: "2026-12-04_10.11.12_鏽錨站_120_64_-35.png",
+				time: Date.now() / 1000 - 600,
+				place: "鏽錨站",
+				at: [120, 64, -35],
+				url: "assets/bg_gilded.png",
+			},
+			{ name: "2026-12-03_21.40.02.png", time: Date.now() / 1000 - 50000, place: "", at: null, url: "assets/bg_frostsilver.png" },
+		],
 		// a design check with ?crash shows how a crashed game is reported
 		play: location.search.includes("crash")
 			? {
@@ -822,6 +900,7 @@ function mockInvoke(command) {
 	};
 	if (command === "save_advanced") return Promise.resolve(arguments[1].advanced);
 	if (command === "restore_backup") return Promise.resolve(answers.instance_info);
+	if (command === "backup_world" || command === "restore_world") return Promise.resolve(answers.worlds);
 	const mock = answers.state.accounts;
 	if (command === "set_skin") {
 		const bytes = new Uint8Array(arguments[1].slimArms ? arguments[1].slim : arguments[1].wide);

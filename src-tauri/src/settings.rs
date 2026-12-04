@@ -30,6 +30,12 @@ pub struct Advanced {
 	/// Whether each version's worlds are backed up before the game starts.
 	#[serde(default = "yes")]
 	pub backups: bool,
+	/// Whether the game draws less and plays quieter with its window in the background (Rust Anchor Kit).
+	#[serde(default = "yes")]
+	pub quiet_background: bool,
+	/// Whether the notices and tutorial hints the game repeats are left out.
+	#[serde(default = "yes")]
+	pub quiet_prompts: bool,
 }
 
 /// The default for settings that start out on.
@@ -44,6 +50,8 @@ impl Default for Advanced {
 			jvm_args: String::new(),
 			java_path: String::new(),
 			backups: true,
+			quiet_background: true,
+			quiet_prompts: true,
 		}
 	}
 }

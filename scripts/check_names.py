@@ -79,7 +79,8 @@ def commands(rust: dict[str, str]) -> dict[str, list[tuple[str, bool]]]:
 
 def registered(rust: dict[str, str]) -> list[str]:
     match = re.search(r"generate_handler!\[([^\]]*)\]", rust.get("main.rs", ""))
-    return [name.strip() for name in match.group(1).split(",") if name.strip()] if match else []
+    # a command from another module is registered by its path (library::worlds) and invoked by its own name
+    return [name.strip().split("::")[-1] for name in match.group(1).split(",") if name.strip()] if match else []
 
 
 def invokes(pages: dict[str, str]) -> list[tuple[str, int, str, set[str] | None]]:

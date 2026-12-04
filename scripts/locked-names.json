@@ -3,8 +3,10 @@
   "product_name": "霧宿啟動器",
   "commands": [
     "add_offline",
+    "backup_world",
     "check_invite",
     "clear_skin",
+    "copy_shot",
     "export_report",
     "instance_info",
     "microsoft_finish",
@@ -12,11 +14,17 @@
     "mod_news",
     "open_crash_report",
     "open_instance",
+    "open_mods",
     "open_news",
+    "open_shots",
+    "open_world",
     "play",
     "remove_account",
     "restore_backup",
+    "restore_world",
+    "reveal_shot",
     "save_advanced",
+    "screenshots",
     "selftest_report",
     "set_skin",
     "state",
@@ -24,7 +32,8 @@
     "update_check",
     "update_info",
     "update_open",
-    "versions"
+    "versions",
+    "worlds"
   ],
   "events": ["game-log", "progress", "update-progress"],
   "data_paths": [

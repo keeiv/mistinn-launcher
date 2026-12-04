@@ -8,7 +8,7 @@ version = "${version}"
 displayName = "Rust Anchor Kit"
 authors = "MoriTeahouse"
 displayURL = "https://moriteahouse.shizune.life/"
-description = "The Mistinn launcher's own small fixes for the game: languages switch without reloading every resource, and the window opens where it was left."
+description = "The Mistinn launcher's own small fixes for the game: languages switch without reloading every resource, the window opens where it was left, screenshots say where they were taken, the game rests in the background, and the launcher hears which world was played and when the game is ready."
 
 [[dependencies.anchorkit]]
 modId = "minecraft"
