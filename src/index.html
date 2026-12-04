@@ -115,6 +115,10 @@
 					</div>
 					<p id="invite-note" class="note">房主在遊戲裡按 Esc → 世界與連機 → 開放房間，會拿到一串邀請碼。</p>
 				</details>
+				<button id="continue" class="continue" type="button" hidden>
+					<span class="continue-label">繼續</span><span id="continue-name" class="continue-name"></span
+					><span id="continue-when" class="note"></span>
+				</button>
 				<div class="launch-row">
 					<button id="play" class="play" type="button">
 						<span class="glyph play-mark" aria-hidden="true"></span><span id="play-text">出發</span>
@@ -124,8 +128,11 @@
 					</button>
 					<div id="more-menu" class="menu" role="menu" hidden>
 						<button id="menu-settings" role="menuitem" type="button">遊戲設定</button>
+						<button id="toggle-worlds" role="menuitem" type="button">世界</button>
+						<button id="toggle-shots" role="menuitem" type="button">截圖</button>
 						<button id="toggle-advanced" role="menuitem" type="button">進階設定與備份</button>
 						<button id="open-folder" role="menuitem" type="button">開啟遊戲資料夾</button>
+						<button id="open-mods" role="menuitem" type="button">開啟模組資料夾</button>
 						<button id="toggle-log" role="menuitem" type="button">遊戲紀錄</button>
 						<button id="export-report" role="menuitem" type="button">匯出問題回報</button>
 					</div>
@@ -216,6 +223,10 @@
 					</label>
 					<p class="note">貼上 java.exe 或 javaw.exe 的完整路徑。版本不對時遊戲會開不起來。</p>
 					<label class="check"><input id="adv-backups" type="checkbox" /> 每次出發前備份這個版本的世界（留 5 份、6 GB 內）</label>
+					<label class="check"
+						><input id="adv-quiet-background" type="checkbox" /> 遊戲視窗在背景時降低幀數、調小音量（霧宿版本）</label
+					>
+					<label class="check"><input id="adv-quiet-prompts" type="checkbox" /> 略過每次都會跳出的提示與新手教學</label>
 					<div class="row">
 						<button id="adv-save" class="btn small" type="button">儲存設定</button>
 						<button id="adv-reset" class="btn small" type="button">恢復預設</button>
@@ -226,6 +237,41 @@
 					<span id="backups-title" class="label">存檔備份</span>
 					<div id="backups" class="backups"></div>
 				</div>
+			</div>
+		</section>
+
+		<section id="worlds" class="sheet" aria-label="世界" hidden>
+			<div class="sheet-head">
+				<span class="label">世界</span>
+				<button id="worlds-close" class="link" type="button">關閉</button>
+			</div>
+			<p id="worlds-note" class="note" role="status"></p>
+			<div id="world-list" class="world-list"></div>
+		</section>
+
+		<section id="shots" class="sheet" aria-label="截圖" hidden>
+			<div class="sheet-head">
+				<span class="label">截圖</span>
+				<div class="row">
+					<button id="open-shots" class="link" type="button">開啟截圖資料夾</button>
+					<button id="shots-close" class="link" type="button">關閉</button>
+				</div>
+			</div>
+			<div id="shot-wall" class="shot-wall"></div>
+		</section>
+
+		<section id="shot-view" class="modal shot-view" aria-label="截圖" hidden>
+			<figure class="shot-figure">
+				<img id="shot-big" alt="" />
+				<figcaption id="shot-caption" class="note"></figcaption>
+			</figure>
+			<div class="row shot-actions">
+				<button id="shot-prev" class="btn small" type="button" aria-label="上一張">上一張</button>
+				<button id="shot-next" class="btn small" type="button" aria-label="下一張">下一張</button>
+				<button id="shot-copy" class="btn small" type="button">複製圖片</button>
+				<button id="shot-reveal" class="btn small" type="button">在資料夾中顯示</button>
+				<button id="shot-close" class="link" type="button">關閉</button>
+				<span id="shot-note" class="note" role="status"></span>
 			</div>
 		</section>
 

@@ -186,6 +186,27 @@ pub fn write_options(path: &Path, s: &Settings, first_time: bool) -> std::io::Re
 	Ok(())
 }
 
+/// What the game asks or shows once and then again in every new world, answered: the multiplayer warning, the
+/// accessibility onboarding, the note about the social screen after a first server, and the tutorial hints.
+const QUIET: [(&str, &str); 4] = [
+	("skipMultiplayerWarning", "true"),
+	("onboardAccessibility", "false"),
+	("joinedFirstServer", "true"),
+	("tutorialStep", "none"),
+];
+
+/// Answers the questions and hints in [`QUIET`] in an options file, leaving every other line as it is.
+pub fn quiet_options(path: &Path) -> std::io::Result<()> {
+	let existing = std::fs::read_to_string(path).unwrap_or_default();
+	let mut lines: Vec<String> = existing
+		.lines()
+		.filter(|line| !QUIET.iter().any(|(k, _)| line.split_once(':').is_some_and(|(key, _)| key == *k)))
+		.map(String::from)
+		.collect();
+	lines.extend(QUIET.iter().map(|(k, v)| format!("{k}:{v}")));
+	std::fs::write(path, lines.join("\n") + "\n")
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

@@ -25,7 +25,8 @@ import org.lwjgl.sdl.SDLVideo;
  * run), a language is chosen through the game's own language screen and the first one chosen back; neither may bring
  * the loading screen, and the game's and the 霧宿 mod's text must follow. The window must have opened where the run's
  * saved place put it, fitted to the screens there are (where there is a screen at all: a CI runner draws off screen);
- * places are fitted on made-up screens; a saved place must read back as it was. Each check is logged, the verdict ("anchorkit selftest: ok" or "anchorkit selftest: FAILED") is the
+ * places are fitted on made-up screens; a saved place must read back as it was. The fixes added since are checked in
+ * {@link Added}. Each check is logged, the verdict ("anchorkit selftest: ok" or "anchorkit selftest: FAILED") is the
  * last line of {@code anchorkit-selftest.txt} in the game folder, and the game closes.
  */
 public final class SelfTest {
@@ -75,6 +76,7 @@ public final class SelfTest {
 			switches();
 			language(minecraft, screen);
 			window(minecraft);
+			Added.check(minecraft);
 		} catch (Throwable t) {
 			fail("the self-test itself broke: " + t);
 			Kit.LOGGER.error("[anchorkit selftest] broke", t);
@@ -84,7 +86,8 @@ public final class SelfTest {
 
 	private static void switches() {
 		Kit kit = Kit.get();
-		check(kit.instantLanguage() && kit.rememberWindow(), "every fix is on by default");
+		check(kit.instantLanguage() && kit.rememberWindow() && kit.worldMemory() && kit.screenshotNames() && kit.quietBackground()
+			&& kit.quietPrompts() && kit.skipExperimentalWarning() && kit.reportLoading(), "every fix is on by default");
 		check(Files.exists(Kit.configDir().resolve("anchorkit.properties")), "the settings file is written, saying what each fix does");
 	}
 
@@ -190,7 +193,7 @@ public final class SelfTest {
 		return Language.getInstance().getOrDefault(key);
 	}
 
-	private static void check(final boolean condition, final String what) {
+	static void check(final boolean condition, final String what) {
 		if (condition) {
 			line("ok: " + what);
 		} else {
@@ -203,7 +206,7 @@ public final class SelfTest {
 		line("FAILED: " + what);
 	}
 
-	private static void line(final String text) {
+	static void line(final String text) {
 		LINES.add(text);
 		Kit.LOGGER.info("[anchorkit selftest] {}", text);
 	}

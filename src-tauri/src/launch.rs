@@ -53,6 +53,8 @@ pub struct Request {
 	pub mod_updates: bool,
 	/// A friend's room to join on start (霧宿 only).
 	pub invite: Option<crate::invite::Invite>,
+	/// A world of this instance to open on start, by its folder under `saves`; an invite goes first.
+	pub world: Option<String>,
 	/// The player's advanced settings.
 	pub advanced: Advanced,
 }
@@ -86,6 +88,15 @@ pub fn instance_for(version: &str, edition: Edition) -> String {
 		"mistinn-frostsilver".to_string()
 	} else {
 		instance_id(version)
+	}
+}
+
+/// The folder a version of an edition plays in: the frostsilver edition always plays the 霧宿 version, whatever
+/// version the picker shows.
+pub fn instance_of(version: &str, edition: Option<Edition>) -> String {
+	match edition.unwrap_or_default() {
+		Edition::Frostsilver => instance_for(MISTINN_VERSION, Edition::Frostsilver),
+		Edition::Gilded => instance_id(version),
 	}
 }
 
@@ -233,6 +244,22 @@ pub async fn run(
 	let options = game_dir.join("options.txt");
 	let first_time = !options.exists();
 	presets::write_options(&options, &settings, first_time)?;
+	if request.advanced.quiet_prompts {
+		presets::quiet_options(&options)?;
+	}
+	if mistinn {
+		// Rust Anchor Kit's switches the launcher holds: its own settings file keeps the rest as the player left them
+		let advanced = &request.advanced;
+		bundled::kit_switches(
+			&game_dir,
+			&[
+				("quiet_background", advanced.quiet_background),
+				("quiet_prompts", advanced.quiet_prompts),
+				// a world opens without asking for a backup only while the launcher makes one before every start
+				("skip_experimental_warning", advanced.quiet_prompts && advanced.backups),
+			],
+		)?;
+	}
 	// an offline account's own skin: handed to the 霧宿 mod, which shows it to everyone in the
 	// world; on other versions a resource pack in place of the default skins
 	let mut skin_args: Vec<String> = vec![];
@@ -352,6 +379,15 @@ pub async fn run(
 		game.push("--quickPlayMultiplayer".into());
 		game.push(invite.address());
 		log(format!("[launcher] joining {}", invite.address()));
+	} else if let Some(world) = request.world.as_deref() {
+		if crate::worlds::exists(&game_dir, world) {
+			// straight into the world once the game has loaded (after the 霧宿 opening, which comes first)
+			game.push("--quickPlaySingleplayer".into());
+			game.push(world.to_string());
+			log(format!("[launcher] opening the world {world}"));
+		} else {
+			log(format!("[launcher] no world {world} here: starting at the title"));
+		}
 	}
 
 	stage("start")(1, 1);

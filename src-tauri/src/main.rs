@@ -12,6 +12,7 @@ mod hardware;
 mod invite;
 mod java;
 mod launch;
+mod library;
 mod modupdate;
 mod mojang;
 mod neoforge;
@@ -23,8 +24,10 @@ mod playtime;
 mod presets;
 mod report;
 mod settings;
+mod shots;
 mod skin;
 mod update;
+mod worlds;
 
 use auth::Account;
 use presets::Preset;
@@ -272,6 +275,7 @@ async fn play(
 	account: usize,
 	invite: Option<String>,
 	edition: Option<launch::Edition>,
+	world: Option<String>,
 ) -> Result<PlayOutcome, String> {
 	let edition = edition.unwrap_or_default();
 	let invite = match invite.as_deref() {
@@ -331,6 +335,7 @@ async fn play(
 			bundled: bundled_mods()?,
 			mod_updates: true,
 			invite,
+			world,
 			advanced: settings::load(),
 		};
 		let progress_app = app.clone();
@@ -350,6 +355,7 @@ async fn play(
 					}
 					output.push_back(line.clone());
 				}
+				loading(&log_app, &line);
 				let _ = log_app.emit("game-log", line);
 			},
 		)
@@ -382,22 +388,57 @@ async fn play(
 	}
 	.await;
 	*state.launching.lock().unwrap() = false;
+	come_back(&app);
 	result
 }
 
-/// The folder a version of an edition plays in: the frostsilver edition always plays the 霧宿 version, whatever
-/// version the picker shows.
-fn instance_of(version: &str, edition: Option<launch::Edition>) -> String {
-	match edition.unwrap_or_default() {
-		launch::Edition::Frostsilver => launch::instance_for(launch::MISTINN_VERSION, launch::Edition::Frostsilver),
-		launch::Edition::Gilded => launch::instance_id(version),
+/// Reads Rust Anchor Kit's word on the game's loading from a line of its output: the share loaded goes to the window as
+/// progress, and once the game is ready the launcher's window steps aside (it comes back when the game closes).
+fn loading(app: &tauri::AppHandle, line: &str) {
+	if let Some(rest) = line.split("[anchorkit] loading ").nth(1) {
+		let share: usize = rest
+			.chars()
+			.take_while(char::is_ascii_digit)
+			.collect::<String>()
+			.parse()
+			.unwrap_or(0);
+		let _ = app.emit(
+			"progress",
+			launch::Progress {
+				stage: "loading".into(),
+				done: share.min(100),
+				total: 100,
+			},
+		);
+	} else if line.contains("[anchorkit] ready") {
+		let _ = app.emit(
+			"progress",
+			launch::Progress {
+				stage: "ready".into(),
+				done: 1,
+				total: 1,
+			},
+		);
+		if let Some(window) = app.get_webview_window("main") {
+			let _ = window.minimize();
+		}
+	}
+}
+
+/// Brings the launcher's window back once the game has closed, if it stepped aside for it.
+fn come_back(app: &tauri::AppHandle) {
+	if let Some(window) = app.get_webview_window("main") {
+		if window.is_minimized().unwrap_or(false) {
+			let _ = window.unminimize();
+			let _ = window.set_focus();
+		}
 	}
 }
 
 /// Opens a version's game folder in the file manager.
 #[tauri::command]
 fn open_instance(version: String, edition: Option<launch::Edition>) -> Result<(), String> {
-	let dir = paths::instance(&instance_of(&version, edition));
+	let dir = paths::instance(&launch::instance_of(&version, edition));
 	std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
 	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
 		.arg(dir)
@@ -416,7 +457,7 @@ fn open_crash_report(app: tauri::State<'_, AppState>) -> Result<(), String> {
 /// Packs a problem report for a version, shows it in the file manager and returns where it is.
 #[tauri::command]
 fn export_report(app: tauri::State<'_, AppState>, version: String, edition: Option<launch::Edition>) -> Result<String, String> {
-	let instance = instance_of(&version, edition);
+	let instance = launch::instance_of(&version, edition);
 	let game_dir = paths::instance(&instance);
 	let notes = [
 		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
@@ -474,7 +515,7 @@ struct InstanceInfo {
 /// Time played and world backups of a version.
 #[tauri::command]
 fn instance_info(version: String, edition: Option<launch::Edition>) -> InstanceInfo {
-	let instance = instance_of(&version, edition);
+	let instance = launch::instance_of(&version, edition);
 	let played = playtime::get(&instance);
 	InstanceInfo {
 		played_seconds: played.seconds,
@@ -499,7 +540,7 @@ async fn restore_backup(
 		}
 		*busy = true;
 	}
-	let instance = instance_of(&version, edition);
+	let instance = launch::instance_of(&version, edition);
 	let game_dir = paths::instance(&instance);
 	let result = tokio::task::spawn_blocking(move || backup::restore(&instance, &game_dir, &name))
 		.await
@@ -622,6 +663,7 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 			bundled,
 			mod_updates: false,
 			invite: args.get(7).and_then(|code| invite::parse(code)),
+			world: None,
 			// the launcher's own choices only, whatever this computer's player has set
 			advanced: Advanced {
 				backups: false,
@@ -787,6 +829,8 @@ fn main() {
 			last_exit: Mutex::new(None),
 			last_crash: Mutex::new(None),
 		})
+		// the screenshot wall's pictures, straight from the instances' screenshots folders
+		.register_uri_scheme_protocol("shot", |_, request| shots::serve(request.uri().path()))
 		.invoke_handler(tauri::generate_handler![
 			state,
 			versions,
@@ -810,7 +854,16 @@ fn main() {
 			instance_info,
 			restore_backup,
 			mod_news,
-			open_news
+			open_news,
+			library::worlds,
+			library::backup_world,
+			library::restore_world,
+			library::open_world,
+			library::screenshots,
+			library::copy_shot,
+			library::reveal_shot,
+			library::open_shots,
+			library::open_mods
 		])
 		.run(tauri::generate_context!())
 		.expect("error while running the launcher");
