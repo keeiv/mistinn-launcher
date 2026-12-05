@@ -3,7 +3,10 @@
 //! documented by the community at minecraft.wiki ("Microsoft Authentication Scheme").
 //!
 //! Microsoft sign-in needs an Azure application ID that Microsoft has approved for the Minecraft
-//! API. The launcher reads it from launcher.json ("`msa_client_id`"). Offline accounts work without it.
+//! API. A released build carries the launcher's own, given to the compiler as `MISTINN_MSA_CLIENT_ID`
+//! and kept out of the sources: a build made from a fork has none, and signs in with whatever its
+//! owner puts in launcher.json ("`msa_client_id`"), which is read first. Offline accounts work
+//! without either.
 //!
 //! Saved tokens are encrypted with Windows DPAPI, so they only open for the same Windows user.
 
@@ -45,6 +48,20 @@ impl Account {
 pub struct LauncherConfig {
 	#[serde(default)]
 	pub msa_client_id: String,
+}
+
+/// The Azure application this build signs in with, when it was built with one.
+const BUILT_IN_CLIENT_ID: Option<&str> = option_env!("MISTINN_MSA_CLIENT_ID");
+
+/// The Azure application to sign in with: launcher.json's when it names one, else the build's own;
+/// empty when there is neither.
+pub fn msa_client_id() -> String {
+	let own = config().msa_client_id.trim().to_owned();
+	if own.is_empty() {
+		BUILT_IN_CLIENT_ID.unwrap_or_default().trim().to_owned()
+	} else {
+		own
+	}
 }
 
 /// Reads `launcher.json`; a missing or broken file gives the defaults.
@@ -184,9 +201,9 @@ pub struct DeviceCode {
 
 /// The Azure application ID Microsoft sign-in runs under, or why sign-in is not available.
 fn client_id() -> Result<String> {
-	let id = config().msa_client_id;
-	if id.trim().is_empty() {
-		bail!("Microsoft sign-in is not set up yet: this launcher's Azure application is waiting for approval");
+	let id = msa_client_id();
+	if id.is_empty() {
+		bail!("Microsoft sign-in is not set up in this build: it was made without an Azure application ID");
 	}
 	Ok(id)
 }

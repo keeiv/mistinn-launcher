@@ -20,8 +20,7 @@
 
 </div>
 
-> **For now this is an offline launcher**: play with an offline account; Microsoft sign-in is not available yet.
-> <sub>The author's application has not been approved.</sub>
+> **Microsoft sign-in works** (from 0.2.0): you sign in on Microsoft's own page, and the launcher never sees your password. Offline accounts work as before.
 
 Press **出發** (Go) and it downloads the game, Java, Fabric, Mistinn: Exile and a full set of performance mods, and tunes the settings to your computer.
 
@@ -105,7 +104,7 @@ The host presses Esc in game and chooses **World & Multiplayer → Open Room** t
 
 Type a player name and press **加入離線帳號** (add offline account) to play, with a skin of your own if you like. A name is 3 to 16 letters, digits or underscores.
 
-Microsoft sign-in is written (the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI), but it opens only once Microsoft approves the launcher for the Minecraft API; until then its button is disabled. How to apply: [microsoft-login.md](microsoft-login.md) (in Chinese).
+Press **微軟帳號登入** (sign in with Microsoft), then enter the code shown on Microsoft's page. It is the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI. Released builds carry the launcher's approved application; a build made from the sources has none and needs its own: [microsoft-login.md](microsoft-login.md) (in Chinese).
 
 ## Advanced settings and world backups
 
