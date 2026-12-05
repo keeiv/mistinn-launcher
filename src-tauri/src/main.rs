@@ -164,6 +164,8 @@ fn clear_skin(app: tauri::State<'_, AppState>, index: usize) -> Result<Vec<Accou
 #[tauri::command]
 fn state(app: tauri::State<'_, AppState>) -> StateView {
 	let hw = app.hardware.clone();
+	// taken once: the lock does not open twice for the same hand
+	let accounts = app.accounts.lock().unwrap();
 	StateView {
 		recommended: presets::recommended(&hw),
 		presets: [Preset::Smooth, Preset::Normal, Preset::Ultra]
@@ -171,8 +173,8 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
 			.map(|p| presets::settings(*p, &hw))
 			.collect(),
 		hardware: hw,
-		offline_open: offline_open(&app.accounts.lock().unwrap()),
-		accounts: account_views(&app.accounts.lock().unwrap()),
+		offline_open: offline_open(&accounts),
+		accounts: account_views(&accounts),
 		microsoft_ready: !auth::msa_client_id().is_empty(),
 		mistinn_version: launch::MISTINN_VERSION,
 		launcher_version: env!("CARGO_PKG_VERSION"),
