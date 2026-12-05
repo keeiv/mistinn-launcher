@@ -98,13 +98,17 @@ The host presses Esc in game and chooses **World & Multiplayer → Open Room** t
 
 - The room is opened to the internet through e4mc's public relay, so neither side forwards a port. The relay is run by e4mc's author, and the game's connection passes through it.
 - The invite records the mod version the host runs. When yours differs, the launcher fetches the newest mod once; if they still differ, it names both versions, and both sides need the latest.
-- An offline account's skin is handed to the mod, which shows it to everyone in the room (other versions still apply it as a resource pack).
+- An account's skin is handed to the mod, which shows it to everyone in the room, and so is a signed-in account's cape (on other versions an offline account's skin is still applied as a resource pack).
 
 ## Accounts
 
 Type a player name and press **加入離線帳號** (add offline account) to play, with a skin of your own if you like. A name is 3 to 16 letters, digits or underscores.
 
-Press **微軟帳號登入** (sign in with Microsoft), then enter the code shown on Microsoft's page. It is the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI. Released builds carry the launcher's approved application; a build made from the sources has none and needs its own: [microsoft-login.md](microsoft-login.md) (in Chinese).
+Press **微軟帳號登入** (sign in with Microsoft): your browser opens Microsoft's sign-in page with the code already filled in, and you carry on from there. If the page has lost the code, type the one the launcher shows. It is the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI. Released builds carry the launcher's approved application; a build made from the sources has none and needs its own: [microsoft-login.md](microsoft-login.md) (in Chinese).
+
+Once signed in, **衣櫃** (wardrobe) beside the account shows your player, to turn round, and lets you change the skin and pick a cape (from 0.2.1). These are the Minecraft account's own skin and cape, so the change shows wherever you play; a cape can only be picked among the ones the account owns.
+
+**Carrying on from an offline account**: signing in changes your name and your identity, so the worlds you played with an offline account, and your friends' rooms, would not know you. Choose **沿用離線帳號** in the wardrobe and 霧宿's worlds and rooms go on knowing you by that offline account, inventory and progress included, while everyone still sees the name you have now. With exactly one offline account in the list, the first sign-in carries on from it by itself. This needs mod 0.1.25 or later, for host and guest alike.
 
 ## Advanced settings and world backups
 

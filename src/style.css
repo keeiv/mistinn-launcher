@@ -865,12 +865,40 @@ input:focus-visible,
 .skin-panel[hidden] {
 	display: none;
 }
-.skin-face {
-	width: 64px;
-	height: 64px;
-	image-rendering: pixelated;
+.skin-panel.busy {
+	opacity: 0.6;
+	pointer-events: none;
+}
+.skin-figure {
+	width: 144px;
+	height: 216px;
 	flex: none;
 	background: var(--night);
+	cursor: grab;
+	touch-action: none;
+}
+.skin-figure:active {
+	cursor: grabbing;
+}
+.skin-figure:focus-visible {
+	outline: var(--px) solid var(--accent);
+}
+.capes {
+	flex-wrap: wrap;
+	gap: 4px;
+}
+.cape {
+	font: inherit;
+	font-size: 13px;
+	color: var(--ink);
+	background: var(--night);
+	border: 0;
+	padding: 4px 8px;
+	cursor: pointer;
+}
+.cape[aria-checked="true"] {
+	outline: var(--px) solid var(--accent);
+	color: var(--accent-light);
 }
 .skin-controls {
 	display: flex;

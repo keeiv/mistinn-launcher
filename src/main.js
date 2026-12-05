@@ -5,6 +5,7 @@
 
 import { edition, initEditions } from "./editions.js";
 import { initLibrary, loadShots, loadWorlds } from "./library.js";
+import { initWardrobe, openWardrobe, wardrobeFor } from "./wardrobe.js";
 
 const tauri = window.__TAURI__;
 const invoke = tauri ? tauri.core.invoke : mockInvoke;
@@ -42,8 +43,6 @@ let state = null;
 let preset = "normal";
 let account = 0;
 let accounts = [];
-/** The offline account whose skin panel is open, or -1. */
-let skinFor = -1;
 
 /** Megabytes as gigabytes, for the hardware line and the presets. */
 function gb(mb) {
@@ -92,17 +91,14 @@ function renderAccounts(list) {
 		row.tabIndex = 0;
 		row.innerHTML =
 			`<canvas class="face" width="8" height="8" aria-hidden="true"></canvas><span class="name"></span>` +
-			(a.kind === "offline" ? `<button class="skin" title="離線皮膚">皮膚</button>` : "") +
+			`<button class="skin" title="${a.kind === "microsoft" ? "皮膚與披風" : "離線皮膚"}">${a.kind === "microsoft" ? "衣櫃" : "皮膚"}</button>` +
 			`<span class="kind">${a.kind === "microsoft" ? "微軟" : "離線"}</span><button class="remove" title="移除">×</button>`;
 		row.querySelector(".name").textContent = a.name;
 		drawFace(row.querySelector(".face"), a.skin);
-		const skinButton = row.querySelector(".skin");
-		if (skinButton) {
-			skinButton.addEventListener("click", (e) => {
-				e.stopPropagation();
-				openSkin(skinFor === i ? -1 : i);
-			});
-		}
+		row.querySelector(".skin").addEventListener("click", (e) => {
+			e.stopPropagation();
+			openWardrobe(wardrobeFor() === i ? -1 : i);
+		});
 		row.addEventListener("click", () => {
 			account = i;
 			renderAccounts(list);
@@ -111,8 +107,8 @@ function renderAccounts(list) {
 			e.stopPropagation();
 			const next = await invoke("remove_account", { index: i });
 			account = 0;
-			openSkin(-1);
 			renderAccounts(next);
+			openWardrobe(-1);
 		});
 		box.append(row);
 	});
@@ -122,11 +118,6 @@ function renderAccounts(list) {
 	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
 	drawFace($("account-face"), chosen ? chosen.skin : null);
 }
-
-// ── Offline skins ─────────────────────────────────────────────────────
-// the game picks an offline player's default skin, and with it wide or slim arms, from the
-// account's id, so the launcher keeps both versions of the player's skin, the arms widened
-// or narrowed from the one they drew; old 64x32 skins are brought up to 64x64 first
 
 /** Draws a skin's face (with its hat layer) into an 8x8 canvas; the default face when none. */
 function drawFace(canvas, dataUrl) {
@@ -146,121 +137,6 @@ function drawFace(canvas, dataUrl) {
 		g.drawImage(img, 40, 8, 8, 8, 0, 0, 8, 8);
 	};
 	img.src = dataUrl;
-}
-
-/** Opens the skin panel for an offline account, or closes it when there is none. */
-function openSkin(index) {
-	skinFor = index;
-	const a = accounts[index];
-	$("skin-panel").hidden = !a;
-	if (!a) return;
-	$("skin-title").textContent = `${a.name} 的離線皮膚`;
-	document.querySelector(`input[name="arms"][value="${a.slim_arms ? "slim" : "wide"}"]`).checked = true;
-	drawFace($("skin-face"), a.skin);
-	$("skin-clear").disabled = !a.skin;
-}
-
-/** Reads an image file the player picked into an Image element. */
-function loadImage(file) {
-	return new Promise((resolve, reject) => {
-		const fail = () => reject(new Error("無法讀取這張圖片。"));
-		const img = new Image();
-		img.onload = () => resolve(img);
-		img.onerror = fail;
-		// the launcher window's image policy allows data: URLs
-		const reader = new FileReader();
-		reader.onload = () => {
-			img.src = reader.result;
-		};
-		reader.onerror = fail;
-		reader.readAsDataURL(file);
-	});
-}
-
-/** The skin as 64x64 pixels: an old 64x32 skin gets its left arm and leg from the right ones. */
-function toModern(img) {
-	if (img.width !== 64 || (img.height !== 64 && img.height !== 32)) {
-		throw new Error("皮膚必須是 64×64 或 64×32 的 PNG。");
-	}
-	const canvas = document.createElement("canvas");
-	canvas.width = 64;
-	canvas.height = 64;
-	const g = canvas.getContext("2d");
-	g.drawImage(img, 0, 0);
-	if (img.height === 32) {
-		g.drawImage(img, 0, 16, 16, 16, 16, 48, 16, 16);
-		g.drawImage(img, 40, 16, 16, 16, 32, 48, 16, 16);
-	}
-	return canvas;
-}
-
-/** Where each arm's faces are, for both layers: [x, y] of the 16x16 block each lives in. */
-const ARMS = [
-	[40, 16],
-	[40, 32],
-	[32, 48],
-	[48, 48],
-];
-
-/**
- * Converts the arms of a skin between wide (4 pixels) and slim (3 pixels): each face is copied
- * column by column, a column repeated to widen it or dropped to narrow it.
- */
-function convertArms(source, toSlim) {
-	const canvas = document.createElement("canvas");
-	canvas.width = 64;
-	canvas.height = 64;
-	const g = canvas.getContext("2d");
-	g.drawImage(source, 0, 0);
-	for (const [bx, by] of ARMS) {
-		g.clearRect(bx, by, 16, 16);
-		// [x in the wide layout, x in the slim layout, top row, height, width wide, width slim]
-		const faces = [
-			[4, 4, 0, 4, 4, 3], // top
-			[8, 7, 0, 4, 4, 3], // bottom
-			[0, 0, 4, 12, 4, 4], // outer side
-			[4, 4, 4, 12, 4, 3], // front
-			[8, 7, 4, 12, 4, 4], // inner side
-			[12, 11, 4, 12, 4, 3], // back
-		];
-		for (const [wx, sx, top, height, ww, sw] of faces) {
-			const [fromX, toX, fromW, toW] = toSlim ? [wx, sx, ww, sw] : [sx, wx, sw, ww];
-			for (let c = 0; c < toW; c++) {
-				// spread the columns: the last one repeats when widening, the third goes when narrowing
-				const src = Math.min(fromW - 1, toW > fromW && c === toW - 1 ? fromW - 1 : toW < fromW && c >= 2 ? c + 1 : c);
-				g.drawImage(source, bx + fromX + src, by + top, 1, height, bx + toX + c, by + top, 1, height);
-			}
-		}
-	}
-	return canvas;
-}
-
-/** A canvas as PNG bytes, the way the Rust side takes them. */
-function pngBytes(canvas) {
-	const data = atob(canvas.toDataURL("image/png").split(",")[1]);
-	return Array.from(data, (c) => c.charCodeAt(0));
-}
-
-/** Saves a skin in both arm widths for the account whose panel is open. */
-async function saveSkin(canvas, slimArms) {
-	const wide = slimArms ? convertArms(canvas, false) : canvas;
-	const slim = slimArms ? canvas : convertArms(canvas, true);
-	const list = await invoke("set_skin", { index: skinFor, wide: pngBytes(wide), slim: pngBytes(slim), slimArms });
-	const keep = skinFor;
-	renderAccounts(list);
-	openSkin(keep);
-}
-
-/** The skin drawn for the arms now chosen, from the stored versions. */
-async function currentSkin() {
-	const a = accounts[skinFor];
-	if (!a || !a.skin) return null;
-	const img = new Image();
-	await new Promise((resolve) => {
-		img.onload = resolve;
-		img.src = a.skin;
-	});
-	return toModern(img);
 }
 
 /** Shows the note that a version other than 霧宿's plays without the mod, and the version's play time and backups. */
@@ -608,10 +484,20 @@ async function microsoftLogin() {
 		$("ms-code").hidden = false;
 		$("ms-url").textContent = code.verification_uri;
 		$("ms-user-code").textContent = code.user_code;
+		$("ms-open").onclick = () => invoke("microsoft_open", { code }).catch((e) => showError(String(e)));
+		// the sign-in page opens by itself with the code already in it; the code stays here for a page that lost it
+		const opened = await invoke("microsoft_open", { code }).then(
+			() => true,
+			() => false,
+		);
+		$("ms-how").textContent = opened
+			? "登入頁已在瀏覽器開啟，代碼會自動帶入。若沒有帶入，請輸入："
+			: "請在瀏覽器開啟下面的網址，輸入代碼：";
 		const list = await invoke("microsoft_finish", { code });
 		$("ms-code").hidden = true;
 		account = 0;
 		renderAccounts(list);
+		openWardrobe(-1);
 	} catch (e) {
 		$("ms-code").hidden = true;
 		showError(String(e));
@@ -674,6 +560,7 @@ async function main() {
 		version: () => $("version").value,
 		mistinnVersion: () => state.mistinn_version,
 	});
+	initWardrobe({ $, invoke, showError, accounts: () => accounts, render: (list) => renderAccounts(list) });
 	state = await invoke("state");
 	preset = state.recommended;
 	const hw = state.hardware;
@@ -690,6 +577,8 @@ async function main() {
 		e.preventDefault();
 		try {
 			renderAccounts(await invoke("add_offline", { name: $("offline-name").value }));
+			// the new account goes first, so the open panel would be showing somebody else's
+			openWardrobe(-1);
 			$("offline-name").value = "";
 		} catch (err) {
 			showError(String(err));
@@ -723,35 +612,6 @@ async function main() {
 	$("open-mods").addEventListener("click", () =>
 		invoke("open_mods", { version: $("version").value, edition: edition() }).catch((e) => showError(String(e))),
 	);
-	$("skin-pick").addEventListener("click", () => $("skin-file").click());
-	$("skin-file").addEventListener("change", async () => {
-		const file = $("skin-file").files[0];
-		$("skin-file").value = "";
-		if (!file) return;
-		try {
-			showError("");
-			const slimArms = document.querySelector('input[name="arms"]:checked').value === "slim";
-			await saveSkin(toModern(await loadImage(file)), slimArms);
-		} catch (err) {
-			showError(err.message || String(err));
-		}
-	});
-	for (const radio of document.querySelectorAll('input[name="arms"]')) {
-		// the same picture, now read as drawn for the other arms
-		radio.addEventListener("change", async () => {
-			try {
-				const skin = await currentSkin();
-				if (skin) await saveSkin(skin, radio.value === "slim");
-			} catch (err) {
-				showError(err.message || String(err));
-			}
-		});
-	}
-	$("skin-clear").addEventListener("click", async () => {
-		const keep = skinFor;
-		renderAccounts(await invoke("clear_skin", { index: skinFor }));
-		openSkin(keep);
-	});
 	// the log, the advanced settings, the worlds and the screenshots sit in the same place, so one closes the others
 	$("toggle-log").addEventListener("click", () => toggleSheet("log"));
 	$("toggle-advanced").addEventListener("click", () => toggleSheet("advanced"));
@@ -816,7 +676,10 @@ function mockInvoke(command) {
 			hardware: { ram_mb: 16384, threads: 32, gpu: "NVIDIA GeForce RTX 5070 Ti Laptop GPU", vram_mb: 12227 },
 			recommended: "ultra",
 			presets,
-			accounts: [{ name: "Hunter", kind: "offline" }],
+			accounts: [
+				{ name: "Hunter", kind: "offline" },
+				{ name: "Signed_In", kind: "microsoft", earlier: "Hunter" },
+			],
 			microsoft_ready: false,
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
@@ -918,7 +781,40 @@ function mockInvoke(command) {
 		mock[arguments[1].index].skin = null;
 		return Promise.resolve(mock);
 	}
+	if (command === "list_accounts") return Promise.resolve(mock);
+	if (command === "carry_on") {
+		const from = arguments[1].from;
+		mock[arguments[1].index].earlier = from === null ? null : mock[from].name;
+		return Promise.resolve(mock);
+	}
+	if (command === "wardrobe" || command === "wear_skin" || command === "wear_cape") {
+		const who = mock[arguments[1].index];
+		who.capes ||= [
+			{ id: "a", name: "Migrator", worn: true, image: mockCape("#8d2a3a", "#e8b33a") },
+			{ id: "b", name: "Vanilla", worn: false, image: mockCape("#2a5a3a", "#d8d8c8") },
+		];
+		if (command === "wear_cape") for (const cape of who.capes) cape.worn = cape.id === arguments[1].cape;
+		if (command === "wear_skin") {
+			const image = arguments[1].image;
+			who.skin = image ? "data:image/png;base64," + btoa(String.fromCharCode(...new Uint8Array(image))) : null;
+			who.slim_arms = Boolean(image) && arguments[1].slimArms;
+		}
+		return Promise.resolve({ skin: who.skin || null, slim_arms: Boolean(who.slim_arms), capes: who.capes });
+	}
 	return Promise.resolve(answers[command]);
+}
+
+/** A cape sheet of two colours, standing in for one of the account's own. */
+function mockCape(cloth, mark) {
+	const canvas = document.createElement("canvas");
+	canvas.width = 64;
+	canvas.height = 32;
+	const g = canvas.getContext("2d");
+	g.fillStyle = cloth;
+	g.fillRect(0, 0, 22, 17);
+	g.fillStyle = mark;
+	g.fillRect(4, 5, 4, 6);
+	return canvas.toDataURL("image/png");
 }
 
 /**
