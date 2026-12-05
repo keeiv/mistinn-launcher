@@ -85,11 +85,20 @@ jobs:
       # compiled into the build, so it can tell a newer release from itself (src-tauri/src/update.rs)
       MISTINN_RELEASE_TAG: ${{ needs.plan.outputs.tag }}
       MISTINN_BUILD_COMMIT: ${{ github.sha }}
+      # the Azure application Microsoft approved for this launcher: compiled in, never in the sources
+      MISTINN_MSA_CLIENT_ID: ${{ secrets.MSA_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: "22"
+      - name: The release can sign in to Microsoft
+        shell: pwsh
+        run: |
+          if ($env:MISTINN_MSA_CLIENT_ID -notmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$') {
+            Write-Output "::error::The MSA_CLIENT_ID secret is missing or is not an application ID. A release that cannot sign anyone in is an offline launcher with extra steps: set the secret (Settings, Secrets and variables, Actions) and run this again."
+            exit 1
+          }
       - name: Install the Tauri CLI
         run: npm ci
       - name: Fetch the embedded mod
@@ -157,8 +166,7 @@ jobs:
           cat > notes.md <<EOF
           內嵌《霧宿：追放》$MOD（[模組的 Release](https://github.com/$MOD_REPO/releases/tag/v$MOD)）。
 
-          > **目前是離線啟動器**：請使用離線帳號遊玩，微軟帳號登入還不能用。
-          > <sub>因為作者沒申請到</sub>
+          > **可以用微軟帳號登入了**：在「帳號」按「微軟帳號登入」，到微軟的網頁輸入畫面上的代碼即可。啟動器不會經手密碼。離線帳號照常可用。
 
           - \`MistinnLauncher_${LAUNCHER}_x64-setup.exe\`：安裝版。
           - \`MistinnLauncher_${LAUNCHER}_portable.exe\`：免安裝，直接執行。

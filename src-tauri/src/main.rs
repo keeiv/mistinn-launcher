@@ -145,7 +145,6 @@ fn clear_skin(app: tauri::State<'_, AppState>, index: usize) -> Result<Vec<Accou
 /// versions.
 #[tauri::command]
 fn state(app: tauri::State<'_, AppState>) -> StateView {
-	let config = auth::config();
 	let hw = app.hardware.clone();
 	StateView {
 		recommended: presets::recommended(&hw),
@@ -155,7 +154,7 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
 			.collect(),
 		hardware: hw,
 		accounts: account_views(&app.accounts.lock().unwrap()),
-		microsoft_ready: !config.msa_client_id.trim().is_empty(),
+		microsoft_ready: !auth::msa_client_id().is_empty(),
 		mistinn_version: launch::MISTINN_VERSION,
 		launcher_version: env!("CARGO_PKG_VERSION"),
 		mod_version: modupdate::version(launch::Edition::Gilded),
