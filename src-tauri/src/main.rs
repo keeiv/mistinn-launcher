@@ -8,6 +8,7 @@ mod auth;
 mod backup;
 mod bundled;
 mod fabric;
+mod gate;
 mod hardware;
 mod invite;
 mod java;
@@ -80,6 +81,8 @@ struct StateView {
 	presets: Vec<presets::Settings>,
 	accounts: Vec<AccountView>,
 	microsoft_ready: bool,
+	/// Whether an offline account may be added: after one sign-in, or with an account already here.
+	offline_open: bool,
 	mistinn_version: &'static str,
 	launcher_version: &'static str,
 	/// The 霧宿 mod version the gilded edition plays: a newer release's when one was fetched.
@@ -168,6 +171,7 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
 			.map(|p| presets::settings(*p, &hw))
 			.collect(),
 		hardware: hw,
+		offline_open: offline_open(&app.accounts.lock().unwrap()),
 		accounts: account_views(&app.accounts.lock().unwrap()),
 		microsoft_ready: !auth::msa_client_id().is_empty(),
 		mistinn_version: launch::MISTINN_VERSION,
@@ -193,12 +197,22 @@ async fn versions() -> Result<Vec<String>, String> {
 	Ok(list.into_iter().filter(|v| v.kind == "release").map(|v| v.id).collect())
 }
 
-/// Adds an offline account (or moves it to the top) and saves the list.
+/// Whether an offline account may be added on this computer (see [`gate`]).
+fn offline_open(accounts: &[Account]) -> bool {
+	gate::open(&paths::offline_mark(), accounts, !auth::msa_client_id().is_empty())
+}
+
+/// Adds an offline account (or moves it to the top) and saves the list. A computer that has never
+/// signed in, and has no account from before, is told to sign in first.
 #[tauri::command]
 fn add_offline(app: tauri::State<'_, AppState>, name: String) -> Result<Vec<AccountView>, String> {
-	let account = auth::offline(&name).map_err(|e| format!("{e:#}"))?;
 	let mut accounts = app.accounts.lock().unwrap();
-	accounts.retain(|a| a.name() != account.name());
+	if !offline_open(&accounts) {
+		return Err("離線帳號需要先用微軟帳號登入過一次。".into());
+	}
+	let account = auth::offline(&name).map_err(|e| format!("{e:#}"))?;
+	// a signed-in account of the same name is somebody else, and stays
+	accounts.retain(|a| !(matches!(a, Account::Offline { .. }) && a.name() == account.name()));
 	accounts.insert(0, account);
 	auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
 	Ok(account_views(&accounts))
@@ -256,6 +270,8 @@ async fn microsoft_finish(app: tauri::AppHandle, code: auth::DeviceCode) -> Resu
 	let account = auth::finish_device_code(&code).await.map_err(|e| format!("{e:#}"))?;
 	let state = app.state::<AppState>();
 	let mut accounts = state.accounts.lock().unwrap();
+	// one sign-in is all an offline account asks for, and it is remembered past this account
+	let _ = gate::remember(&paths::offline_mark());
 	// signing in again is the same player; signing in for the first time carries on from the
 	// offline account they played under, when there is exactly one to carry on from
 	let before = accounts

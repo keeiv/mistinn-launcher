@@ -205,8 +205,11 @@
 					</div>
 					<form id="offline-form" class="row">
 						<input id="offline-name" maxlength="16" placeholder="角色名稱" aria-label="離線角色名稱" />
-						<button class="btn small" type="submit">加入離線帳號</button>
+						<button id="offline-add" class="btn small" type="submit">加入離線帳號</button>
 					</form>
+					<p id="offline-note" class="note" hidden>
+						離線帳號需要先用微軟帳號登入過一次；登入之後就能一直使用，也可以在衣櫃裡沿用它。
+					</p>
 					<div id="ms-code" class="code" hidden>
 						<p id="ms-how">請在瀏覽器開啟下面的網址，輸入代碼：</p>
 						<p class="big-code" id="ms-user-code"></p>

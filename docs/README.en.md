@@ -20,7 +20,7 @@
 
 </div>
 
-> **Microsoft sign-in works** (from 0.2.0): you sign in on Microsoft's own page, and the launcher never sees your password. Offline accounts work as before.
+> **Microsoft sign-in works** (from 0.2.0): you sign in on Microsoft's own page, and the launcher never sees your password. Offline accounts already in use work as before; a new one needs one sign-in first.
 
 Press **出發** (Go) and it downloads the game, Java, Fabric, Mistinn: Exile and a full set of performance mods, and tunes the settings to your computer.
 
@@ -103,6 +103,8 @@ The host presses Esc in game and chooses **World & Multiplayer → Open Room** t
 ## Accounts
 
 Type a player name and press **加入離線帳號** (add offline account) to play, with a skin of your own if you like. A name is 3 to 16 letters, digits or underscores.
+
+**An offline account needs one sign-in first** (from 0.2.2): this computer has to sign in with a Microsoft account once before an offline account can be added. After that it stays allowed, even with that account removed. Anyone already playing with an offline account is not affected: it goes on working, and can be carried on from after signing in.
 
 Press **微軟帳號登入** (sign in with Microsoft): your browser opens Microsoft's sign-in page with the code already filled in, and you carry on from there. If the page has lost the code, type the one the launcher shows. It is the device code flow: the launcher never sees your password, and tokens are kept encrypted with Windows DPAPI. Released builds carry the launcher's approved application; a build made from the sources has none and needs its own: [microsoft-login.md](microsoft-login.md) (in Chinese).
 
