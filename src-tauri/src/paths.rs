@@ -46,6 +46,11 @@ pub fn accounts_file() -> PathBuf {
 	root().join("accounts.dat")
 }
 
+/// The mark that offline accounts may be made here (see `gate`).
+pub fn offline_mark() -> PathBuf {
+	root().join("offline-open")
+}
+
 /// Where world backups are kept, one folder per instance.
 pub fn backups() -> PathBuf {
 	root().join("backups")

@@ -72,9 +72,24 @@ function renderPresets() {
 	}
 }
 
+/**
+ * An offline account needs one sign-in first: until then the form is shut and says why. Any account
+ * in the list means this computer is past that, and it stays so.
+ */
+function renderOfflineGate() {
+	if (!state) {
+		return;
+	}
+	state.offline_open = state.offline_open || accounts.length > 0;
+	$("offline-name").disabled = !state.offline_open;
+	$("offline-add").disabled = !state.offline_open;
+	$("offline-note").hidden = state.offline_open;
+}
+
 /** Draws the accounts, the chosen one marked, and keeps `list` as the current accounts. */
 function renderAccounts(list) {
 	accounts = list;
+	renderOfflineGate();
 	const box = $("accounts");
 	box.replaceChildren();
 	if (!list.length) {
@@ -573,6 +588,7 @@ async function main() {
 
 	$("ms-login").disabled = !state.microsoft_ready;
 	$("ms-note").hidden = state.microsoft_ready;
+	renderOfflineGate();
 
 	$("offline-form").addEventListener("submit", async (e) => {
 		e.preventDefault();
@@ -682,6 +698,7 @@ function mockInvoke(command) {
 				{ name: "Signed_In", kind: "microsoft", earlier: "Hunter" },
 			],
 			microsoft_ready: false,
+			offline_open: true,
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
 			mod_version: "0.1.14",

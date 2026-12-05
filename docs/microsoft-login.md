@@ -47,4 +47,6 @@
 
 在啟動器輸入角色名稱，按「加入離線帳號」就能使用。離線帳號可在本機遊玩並自訂皮膚，無須設定 `launcher.json`。
 
+從 0.2.2 起，加入離線帳號之前，這台電腦要先用微軟帳號登入過一次。登入成功時，資料夾裡會留下一個空檔 `offline-open` 作記號，之後移除帳號也不影響。更新前清單裡已經有帳號的電腦，第一次開啟時就會留下同一個記號，所以原本的離線帳號不受影響。沒有內建微軟登入的版本（自己從原始碼建置、也沒有設定 `launcher.json`）無從登入，因此不設這個限制。
+
 參考資料：[Microsoft Authentication Scheme（minecraft.wiki）](https://minecraft.wiki/w/Minecraft_Wiki:Projects/wiki.vg_merge/Microsoft_Authentication_Scheme)
