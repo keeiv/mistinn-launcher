@@ -2,7 +2,7 @@ name: Release
 
 # Builds the launcher with the latest release of the 霧宿 mod built in (and Rust Anchor Kit, built from kit/), and
 # publishes it as a GitHub Release tagged v<launcher>-mod.<mod>. A new mod release therefore reaches the launcher by
-# itself: this checks every hour, can be run by hand, and runs at once when the mod repository
+# itself: this checks every five minutes, can be run by hand, and runs at once when the mod repository
 # says it has released (a repository_dispatch, which needs a token on that side). When the
 # release for this launcher and this mod already exists, nothing is built. Before building, every check a pull
 # request must pass runs again (ci.yml, the launcher's window opened included); after building, the very exe being
@@ -10,7 +10,8 @@ name: Release
 # release: nothing broken is published.
 on:
   schedule:
-    - cron: "17 * * * *"
+    # as often as a schedule may run: a check that finds nothing new is one short job and builds nothing
+    - cron: "*/5 * * * *"
   workflow_dispatch:
   repository_dispatch:
     types: [mistinn-released]
