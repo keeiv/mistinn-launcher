@@ -180,7 +180,7 @@ Fill in the PR template: the problem and the new behaviour, the related issue, A
 
 ## Releases
 
-Nothing is released by hand. The `Release` workflow checks every hour whether 霧宿：追放 has a new release, and when it has, builds a launcher with the new mod embedded and publishes it as `v<launcher version>-mod.<mod version>`. Before building it runs all seven checks above again; after building, the very exe to be published opens its window once more, and the embedded mod version must match the tag. If anything fails, nothing is published. When the launcher's own code changes and needs a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; it is published within the hour after merging, or run `Release` by hand from Actions.
+Nothing is released by hand. The `Release` workflow checks every five minutes whether 霧宿：追放 has a new release, and when it has, builds a launcher with the new mod embedded and publishes it as `v<launcher version>-mod.<mod version>`. Before building it runs all seven checks above again; after building, the very exe to be published opens its window once more, and the embedded mod version must match the tag. If anything fails, nothing is published. When the launcher's own code changes and needs a release, raise the version in `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `package.json` together; it is published within the hour after merging, or run `Release` by hand from Actions.
 
 ## Reporting problems
 
