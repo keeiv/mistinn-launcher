@@ -238,6 +238,15 @@ mod tests {
 		assert_eq!(code("https://example.com/link", "ABCD2345").sign_in_page(), None);
 		assert_eq!(code("https://www.microsoft.com/link", "AB&x=1").sign_in_page(), None);
 		assert_eq!(code("https://www.microsoft.com/link", "").sign_in_page(), None);
+		// the page alone still opens for a code that cannot ride along, as long as it is Microsoft's
+		assert_eq!(
+			code("https://login.microsoftonline.com/common/oauth2/deviceauth", "AB&x=1")
+				.plain_page()
+				.as_deref(),
+			Some("https://login.microsoftonline.com/common/oauth2/deviceauth")
+		);
+		assert_eq!(code("https://www.microsoft.com.example.com/link", "ABCD2345").plain_page(), None);
+		assert_eq!(code("http://www.microsoft.com/link", "ABCD2345").plain_page(), None);
 	}
 
 	#[test]
@@ -318,6 +327,16 @@ impl DeviceCode {
 		let code = self.user_code.as_str();
 		let plain = !code.is_empty() && code.len() <= 16 && code.bytes().all(|b| b.is_ascii_alphanumeric());
 		(known.contains(&page) && plain).then(|| format!("{page}?otc={code}"))
+	}
+
+	/// Microsoft's sign-in page as it was handed out, for the player to type the code into; none
+	/// when it is not a page of Microsoft's own.
+	pub fn plain_page(&self) -> Option<String> {
+		let page = self.verification_uri.as_str();
+		let rest = page.strip_prefix("https://")?;
+		let host = rest.split(['/', '?', '#']).next()?;
+		let ours = ["www.microsoft.com", "microsoft.com", "login.live.com", "login.microsoftonline.com"];
+		(ours.contains(&host) && !page.contains(char::is_whitespace)).then(|| page.to_string())
 	}
 }
 

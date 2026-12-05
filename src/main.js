@@ -484,15 +484,16 @@ async function microsoftLogin() {
 		$("ms-code").hidden = false;
 		$("ms-url").textContent = code.verification_uri;
 		$("ms-user-code").textContent = code.user_code;
-		$("ms-open").onclick = () => invoke("microsoft_open", { code }).catch((e) => showError(String(e)));
-		// the sign-in page opens by itself with the code already in it; the code stays here for a page that lost it
-		const opened = await invoke("microsoft_open", { code }).then(
-			() => true,
-			() => false,
-		);
-		$("ms-how").textContent = opened
-			? "登入頁已在瀏覽器開啟，代碼會自動帶入。若沒有帶入，請輸入："
-			: "請在瀏覽器開啟下面的網址，輸入代碼：";
+		// the button opens the bare page, for a browser where the code did not go along
+		$("ms-open").onclick = () => invoke("microsoft_open", { code, plain: true }).catch((e) => showError(String(e)));
+		// the sign-in page opens by itself, with the code already in it when the page takes it that way
+		const carried = await invoke("microsoft_open", { code, plain: false }).catch(() => null);
+		$("ms-how").textContent =
+			carried === true
+				? "登入頁已在瀏覽器開啟，代碼已經帶好。若頁面沒有帶上代碼，請按下面的按鈕，輸入："
+				: carried === false
+					? "登入頁已在瀏覽器開啟，請輸入代碼："
+					: "請在瀏覽器開啟下面的網址，輸入代碼：";
 		const list = await invoke("microsoft_finish", { code });
 		$("ms-code").hidden = true;
 		account = 0;

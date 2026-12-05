@@ -226,10 +226,16 @@ async fn microsoft_start() -> Result<auth::DeviceCode, String> {
 	auth::start_device_code().await.map_err(|e| format!("{e:#}"))
 }
 
-/// Opens Microsoft's sign-in page in the player's browser, the code already filled in.
+/// Opens Microsoft's sign-in page in the player's browser, the code already filled in when the
+/// page takes it that way and `plain` does not ask for the bare page. Answers whether the code
+/// went along.
 #[tauri::command]
-fn microsoft_open(code: auth::DeviceCode) -> Result<(), String> {
-	let page = code.sign_in_page().ok_or("this sign-in page does not take the code by itself")?;
+fn microsoft_open(code: auth::DeviceCode, plain: bool) -> Result<bool, String> {
+	let filled = if plain { None } else { code.sign_in_page() };
+	let carried = filled.is_some();
+	let page = filled
+		.or_else(|| code.plain_page())
+		.ok_or("this is not a sign-in page of Microsoft's")?;
 	// handed to the browser as one argument, with no shell in between to read the page's address
 	let mut open = if cfg!(windows) {
 		let mut open = std::process::Command::new("rundll32");
@@ -241,7 +247,7 @@ fn microsoft_open(code: auth::DeviceCode) -> Result<(), String> {
 		std::process::Command::new("xdg-open")
 	};
 	open.arg(page).spawn().map_err(|e| e.to_string())?;
-	Ok(())
+	Ok(carried)
 }
 
 /// Finishes a Microsoft sign-in, saves the account and returns the list.
