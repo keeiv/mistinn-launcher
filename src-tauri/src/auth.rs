@@ -222,7 +222,7 @@ mod tests {
 	}
 
 	#[test]
-	fn the_sign_in_page_carries_the_code_only_to_microsoft() {
+	fn the_sign_in_page_is_microsoft_s_own_and_never_carries_the_code() {
 		let code = |page: &str, user_code: &str| DeviceCode {
 			user_code: user_code.into(),
 			device_code: "d".into(),
@@ -230,23 +230,22 @@ mod tests {
 			interval: 5,
 			expires_in: 900,
 		};
+		// the page opens as it was handed out: a code in the address is turned away by Microsoft
 		assert_eq!(
 			code("https://www.microsoft.com/link", "ABCD2345").sign_in_page().as_deref(),
-			Some("https://www.microsoft.com/link?otc=ABCD2345")
+			Some("https://www.microsoft.com/link")
 		);
-		// a page that is not Microsoft's, or a code that would add to the address, is left to the player
-		assert_eq!(code("https://example.com/link", "ABCD2345").sign_in_page(), None);
-		assert_eq!(code("https://www.microsoft.com/link", "AB&x=1").sign_in_page(), None);
-		assert_eq!(code("https://www.microsoft.com/link", "").sign_in_page(), None);
-		// the page alone still opens for a code that cannot ride along, as long as it is Microsoft's
 		assert_eq!(
 			code("https://login.microsoftonline.com/common/oauth2/deviceauth", "AB&x=1")
-				.plain_page()
+				.sign_in_page()
 				.as_deref(),
 			Some("https://login.microsoftonline.com/common/oauth2/deviceauth")
 		);
-		assert_eq!(code("https://www.microsoft.com.example.com/link", "ABCD2345").plain_page(), None);
-		assert_eq!(code("http://www.microsoft.com/link", "ABCD2345").plain_page(), None);
+		// a page that is not Microsoft's is not opened at all
+		assert_eq!(code("https://example.com/link", "ABCD2345").sign_in_page(), None);
+		assert_eq!(code("https://www.microsoft.com.example.com/link", "ABCD2345").sign_in_page(), None);
+		assert_eq!(code("http://www.microsoft.com/link", "ABCD2345").sign_in_page(), None);
+		assert_eq!(code("https://www.microsoft.com/link ?x", "ABCD2345").sign_in_page(), None);
 	}
 
 	#[test]
@@ -314,24 +313,11 @@ pub struct DeviceCode {
 }
 
 impl DeviceCode {
-	/// Microsoft's sign-in page with the code already filled in, so the player only has to press
-	/// on; none when the page or the code is not what Microsoft is known to hand out, and then
-	/// the player types the code themselves.
+	/// Microsoft's sign-in page as it was handed out, for the player to type or paste the code
+	/// into; none when it is not a page of Microsoft's own. The code is never put in the address:
+	/// Microsoft turns away a sign-in that arrives with one already filled in ("the application is
+	/// a first party application…"), while the same code typed on the bare page goes through.
 	pub fn sign_in_page(&self) -> Option<String> {
-		let page = self.verification_uri.as_str();
-		let known = [
-			"https://www.microsoft.com/link",
-			"https://microsoft.com/link",
-			"https://login.live.com/oauth20_remoteconnect.srf",
-		];
-		let code = self.user_code.as_str();
-		let plain = !code.is_empty() && code.len() <= 16 && code.bytes().all(|b| b.is_ascii_alphanumeric());
-		(known.contains(&page) && plain).then(|| format!("{page}?otc={code}"))
-	}
-
-	/// Microsoft's sign-in page as it was handed out, for the player to type the code into; none
-	/// when it is not a page of Microsoft's own.
-	pub fn plain_page(&self) -> Option<String> {
 		let page = self.verification_uri.as_str();
 		let rest = page.strip_prefix("https://")?;
 		let host = rest.split(['/', '?', '#']).next()?;

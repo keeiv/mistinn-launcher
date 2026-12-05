@@ -61,6 +61,11 @@ pub fn reports() -> PathBuf {
 	root().join("reports")
 }
 
+/// The file that remembers which downloaded files have been checked against their hashes.
+pub fn verified_file() -> PathBuf {
+	root().join("verified.json")
+}
+
 /// The file each instance's play time is kept in.
 pub fn playtime_file() -> PathBuf {
 	root().join("playtime.json")

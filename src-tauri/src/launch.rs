@@ -395,13 +395,17 @@ pub async fn run(
 		game.push(invite.address());
 		log(format!("[launcher] joining {}", invite.address()));
 	} else if let Some(world) = request.world.as_deref() {
-		if crate::worlds::exists(&game_dir, world) {
+		if !crate::worlds::exists(&game_dir, world) {
+			log(format!("[launcher] no world {world} here: starting at the title"));
+		} else if let Some(told) = crate::worlds::told(world, mistinn) {
 			// straight into the world once the game has loaded (after the 霧宿 opening, which comes first)
 			game.push("--quickPlaySingleplayer".into());
-			game.push(world.to_string());
+			game.push(told);
 			log(format!("[launcher] opening the world {world}"));
 		} else {
-			log(format!("[launcher] no world {world} here: starting at the title"));
+			log(format!(
+				"[launcher] the world {world} cannot be named to this version of the game: starting at the title"
+			));
 		}
 	}
 

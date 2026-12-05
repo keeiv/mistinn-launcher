@@ -1,5 +1,7 @@
-//! Downloads: one shared HTTP client, files checked against their SHA-1, many at once.
+//! Downloads: one shared HTTP client, files checked against their SHA-1, many at once. A file that matched once is
+//! not read again until it changes: see `verified`.
 
+use crate::verified;
 use anyhow::{bail, Context, Result};
 use futures::stream::{self, StreamExt};
 use sha1::{Digest, Sha1};
@@ -54,11 +56,21 @@ pub fn sha1_of(path: &Path) -> Option<String> {
 	Some(hex::encode(Sha1::digest(&bytes)))
 }
 
-/// Whether the file is already there (and matches its SHA-1, when one is known).
+/// Whether the file is already there (and matches its SHA-1, when one is known). A file that matched before and has
+/// not changed since is not read again.
 fn is_current(item: &Download) -> bool {
 	match (&item.sha1, item.path.exists()) {
 		(_, false) => false,
-		(Some(expected), true) => sha1_of(&item.path).is_some_and(|h| h.eq_ignore_ascii_case(expected)),
+		(Some(expected), true) => {
+			if verified::knows(&item.path, expected) {
+				return true;
+			}
+			let matches = sha1_of(&item.path).is_some_and(|h| h.eq_ignore_ascii_case(expected));
+			if matches {
+				verified::note(&item.path, expected);
+			}
+			matches
+		}
 		(None, true) => true,
 	}
 }
@@ -103,6 +115,9 @@ async fn fetch_attempt(item: &Download) -> Result<()> {
 	let partial = PathBuf::from(partial);
 	tokio::fs::write(&partial, &bytes).await?;
 	tokio::fs::rename(&partial, &item.path).await?;
+	if let Some(expected) = &item.sha1 {
+		verified::note(&item.path, expected);
+	}
 	Ok(())
 }
 
@@ -126,6 +141,7 @@ pub async fn fetch_all(items: Vec<Download>, progress: impl Fn(usize, usize) + S
 		.buffer_unordered(PARALLEL)
 		.collect()
 		.await;
+	verified::save();
 	let failures: Vec<String> = results
 		.into_iter()
 		.filter_map(std::result::Result::err)

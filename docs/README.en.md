@@ -28,6 +28,8 @@ Press **出發** (Go) and it downloads the game, Java, Fabric, Mistinn: Exile an
 
 The rail on the left switches between Mistinn's two editions: **Mistinn: Exile - Gilded** (Fabric) and **Mistinn: Exile - Frostsilver** (NeoForge). Each has its own picture, its lights flickering and its bell's toll rippling out over the water; golden motes drift over the Gilded one, snow falls on the Frostsilver one. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings". Frostsilver is not out yet; once it is, it installs from here.
 
+The third bell on the rail is **Mistinn: Woodland** (霧宿：森語). It is another work set in the same fog, not a third edition of Exile, and it is still being made: for now the launcher shows its picture (an old forest in the mist, fireflies under the trees, a leaf coming down now and then) and its start button reads 敬請期待, coming soon.
+
 The launcher's own interface is in Traditional Chinese.
 
 ## Download
@@ -77,6 +79,8 @@ The launcher's own small mod (`anchorkit-<version>.jar`), built into the launche
 - **The window remembers its place**: the game's window opens where it was closed, at the same size, and maximised if it was. When that screen has been unplugged, it comes back in the middle of the main one.
 
 Each fix can be turned off in the game folder's `config/anchorkit.properties`, by setting it to `false`.
+
+The kit also does one thing for the launcher that has no switch. When a world is opened straight from the launcher, its folder name is handed to the game on the command line, and Java on Windows reads that in the system's code page: on a system set to English a Chinese name arrives as question marks and the game finds no such world. So a name with anything but plain ASCII in it is written as the hexadecimal of its UTF-8 bytes, and the kit turns it back. A game version without the kit starts at its title for such a name.
 
 The launcher also sets a few options once in every game folder, and leaves them alone if you change them back: the narrator's Ctrl+B shortcut off (the narrator itself stays in the accessibility settings), no vanilla tutorial hints, no "press P for social interactions" hint, and no Realms news fetched at every start.
 

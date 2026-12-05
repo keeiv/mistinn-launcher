@@ -18,6 +18,10 @@
 					<img src="assets/bell_frostsilver.png" alt="" />
 					<span>霜銀</span>
 				</button>
+				<button class="game" type="button" data-edition="woodland" aria-pressed="false" title="霧宿：森語（敬請期待）">
+					<img src="assets/bell_woodland.png" alt="" />
+					<span>森語</span>
+				</button>
 			</div>
 			<span id="launcher-version" class="rail-version"></span>
 		</nav>
@@ -27,6 +31,7 @@
 				<div class="stage">
 					<div class="backdrop gilded"></div>
 					<div class="backdrop frostsilver"></div>
+					<div class="backdrop woodland"></div>
 					<canvas id="ambience" class="ambience"></canvas>
 				</div>
 				<div class="fog far"></div>
@@ -60,6 +65,7 @@
 				<h1>
 					<img class="mark gilded" src="assets/logo_gilded.png" alt="霧宿：追放" />
 					<img class="mark frostsilver" src="assets/logo_frostsilver.png" alt="霧宿：追放" />
+					<img class="mark woodland" src="assets/logo_woodland.png" alt="霧宿：森語" />
 				</h1>
 				<p class="edition-line">
 					<span id="edition-name" class="edition">鎏金</span><span id="edition-tagline">鏽錨站特派追獵者 · 世界邊緣禁區</span>
@@ -88,6 +94,12 @@
 					霜銀是霧宿在 NeoForge 上的版本。劇情和玩法都和鎏金一樣，兩版可以互相連線；霜銀有自己的限定裝備，建立的世界裡鐘是霜銀鐘。
 				</p>
 				<p class="note">第一次出發時，啟動器會下載 NeoForge 與霜銀模組，之後就和鎏金一樣。霜銀的存檔和鎏金分開放。</p>
+			</section>
+
+			<section id="woodland-note" class="frost-note woodland-note" hidden>
+				<span class="label">霧宿：森語 · Woodland</span>
+				<p>森語是同一片霧裡的另一部作品，有自己的故事，不是《霧宿：追放》的第三個版本。</p>
+				<p class="note">還在製作中。能出發的時候，這裡會先告訴你。</p>
 			</section>
 
 			<div class="launch">
@@ -212,8 +224,14 @@
 					</p>
 					<div id="ms-code" class="code" hidden>
 						<p id="ms-how">請在瀏覽器開啟下面的網址，輸入代碼：</p>
-						<p class="big-code" id="ms-user-code"></p>
-						<p><b id="ms-url"></b> <button id="ms-open" class="btn small" type="button">開啟登入頁，自己輸入代碼</button></p>
+						<p class="code-line">
+							<span class="big-code" id="ms-user-code"></span>
+							<button id="ms-copy" class="btn small" type="button">複製代碼</button>
+						</p>
+						<p class="code-line">
+							<b id="ms-url"></b>
+							<button id="ms-open" class="btn small" type="button">在瀏覽器開啟</button>
+						</p>
 						<p class="note">登入完成後會自動回到這裡。</p>
 					</div>
 				</section>

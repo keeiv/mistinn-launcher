@@ -3,7 +3,7 @@
  * browser (design checks), a small stand-in answers with sample data.
  */
 
-import { edition, initEditions } from "./editions.js";
+import { edition, initEditions, playable } from "./editions.js";
 import { initLibrary, loadShots, loadWorlds } from "./library.js";
 import { initWardrobe, openWardrobe, wardrobeFor } from "./wardrobe.js";
 
@@ -43,6 +43,8 @@ let state = null;
 let preset = "normal";
 let account = 0;
 let accounts = [];
+/** Whether a game is being started or is running. */
+let busy = false;
 
 /** Megabytes as gigabytes, for the hardware line and the presets. */
 function gb(mb) {
@@ -127,7 +129,7 @@ function renderAccounts(list) {
 		});
 		box.append(row);
 	});
-	$("play").disabled = !list.length;
+	$("play").disabled = busy || !list.length || !playable();
 	$("continue").disabled = !list.length;
 	const chosen = list[account];
 	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
@@ -187,6 +189,11 @@ function when(seconds) {
 
 /** Reads the chosen version's play time and backups and shows them. */
 async function loadInstance() {
+	if (!playable()) {
+		// an edition that is not out has no folder, no worlds and no backups to read
+		renderInstance(null);
+		return;
+	}
 	const version = $("version").value;
 	try {
 		renderInstance(await invoke("instance_info", { version, edition: edition() }));
@@ -430,6 +437,8 @@ function showError(message) {
  * closes. With an invite it starts 霧宿 and goes straight into the friend's room; with a world, into that world.
  */
 async function play(invite, world) {
+	if (!playable()) return;
+	busy = true;
 	showError("");
 	$("crash").hidden = true;
 	$("play").disabled = true;
@@ -459,7 +468,8 @@ async function play(invite, world) {
 		showError(String(e));
 		$("progress").hidden = true;
 	} finally {
-		$("play").disabled = false;
+		busy = false;
+		$("play").disabled = !accounts.length || !playable();
 		$("continue").disabled = !accounts.length;
 		checkInvite();
 		loadInstance();
@@ -491,6 +501,38 @@ async function checkInvite() {
 	}
 }
 
+/** Puts text on the clipboard; answers whether it got there. */
+async function copyText(text) {
+	try {
+		await navigator.clipboard.writeText(text);
+		return true;
+	} catch {
+		// a window that may not write to the clipboard by itself: a hidden field and the old copy command
+		const field = document.createElement("textarea");
+		field.value = text;
+		field.setAttribute("readonly", "");
+		field.style.position = "fixed";
+		field.style.opacity = "0";
+		document.body.append(field);
+		field.select();
+		let done;
+		try {
+			done = document.execCommand("copy");
+		} catch {
+			done = false;
+		}
+		field.remove();
+		return done;
+	}
+}
+
+/** Copies the sign-in code and says so on the button for a moment. */
+async function copyCode(text) {
+	const button = $("ms-copy");
+	button.textContent = (await copyText(text)) ? "已複製" : "複製失敗，請手動輸入";
+	setTimeout(() => (button.textContent = "複製代碼"), 2000);
+}
+
 /** Runs a Microsoft sign-in: shows the code, waits for the player, adds the account. */
 async function microsoftLogin() {
 	showError("");
@@ -499,16 +541,21 @@ async function microsoftLogin() {
 		$("ms-code").hidden = false;
 		$("ms-url").textContent = code.verification_uri;
 		$("ms-user-code").textContent = code.user_code;
-		// the button opens the bare page, for a browser where the code did not go along
-		$("ms-open").onclick = () => invoke("microsoft_open", { code, plain: true }).catch((e) => showError(String(e)));
-		// the sign-in page opens by itself, with the code already in it when the page takes it that way
-		const carried = await invoke("microsoft_open", { code, plain: false }).catch(() => null);
-		$("ms-how").textContent =
-			carried === true
-				? "登入頁已在瀏覽器開啟，代碼已經帶好。若頁面沒有帶上代碼，請按下面的按鈕，輸入："
-				: carried === false
-					? "登入頁已在瀏覽器開啟，請輸入代碼："
-					: "請在瀏覽器開啟下面的網址，輸入代碼：";
+		$("ms-open").onclick = () => invoke("microsoft_open", { code }).catch((e) => showError(String(e)));
+		$("ms-copy").textContent = "複製代碼";
+		$("ms-copy").onclick = () => copyCode(code.user_code);
+		// the code is put on the clipboard and the page opens by itself: the player pastes it there. The
+		// address carries no code, because Microsoft turns away a sign-in that arrives with one filled in
+		const copied = await copyText(code.user_code);
+		const opened = await invoke("microsoft_open", { code }).then(
+			() => true,
+			() => false,
+		);
+		$("ms-how").textContent = opened
+			? copied
+				? "登入頁已在瀏覽器開啟，代碼已經複製好了，在頁面上貼上即可："
+				: "登入頁已在瀏覽器開啟，請輸入代碼："
+			: "請在瀏覽器開啟下面的網址，輸入代碼：";
 		const list = await invoke("microsoft_finish", { code });
 		$("ms-code").hidden = true;
 		account = 0;
@@ -561,8 +608,13 @@ function wireWindow() {
 
 /** Loads the launcher's state and wires up the window. */
 async function main() {
-	// the other edition keeps its own worlds and backups
-	initEditions(() => state && loadInstance());
+	// the other edition keeps its own worlds and backups; one that is not out yet only says so
+	initEditions(() => {
+		$("play-text").textContent = playable() ? "出發" : "敬請期待";
+		$("play").disabled = busy || !accounts.length || !playable();
+		if (!playable()) for (const id of SHEETS) $(id).hidden = true;
+		if (state) loadInstance();
+	});
 	wireWindow();
 	initLibrary({
 		$,
@@ -697,7 +749,8 @@ function mockInvoke(command) {
 				{ name: "Hunter", kind: "offline" },
 				{ name: "Signed_In", kind: "microsoft", earlier: "Hunter" },
 			],
-			microsoft_ready: false,
+			// a design check with ?signin shows the sign-in code and its buttons
+			microsoft_ready: location.search.includes("signin"),
 			offline_open: true,
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
@@ -780,6 +833,12 @@ function mockInvoke(command) {
 		update_check: location.search.includes("update") ? { name: "霧宿啟動器 0.1.1（霧宿：追放 0.1.0）" } : null,
 	};
 	if (command === "save_advanced") return Promise.resolve(arguments[1].advanced);
+	if (command === "microsoft_start") {
+		return Promise.resolve({ user_code: "ABCD2345", verification_uri: "https://www.microsoft.com/link", interval: 5, expires_in: 900 });
+	}
+	if (command === "microsoft_open") return Promise.resolve();
+	// the stand-in sign-in never finishes, so the code stays on show
+	if (command === "microsoft_finish") return new Promise(() => {});
 	if (command === "restore_backup") return Promise.resolve(answers.instance_info);
 	if (command === "backup_world" || command === "restore_world") return Promise.resolve(answers.worlds);
 	const mock = answers.state.accounts;
