@@ -54,6 +54,7 @@
     "playtime.json",
     "reports",
     "runtimes",
+    "verified.json",
     "versions"
   ]
 }

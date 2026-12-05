@@ -58,5 +58,58 @@
       "color": "#a0dbea",
       "kind": "lamp"
     }
+  ],
+  "woodland": [
+    {
+      "x": 199,
+      "y": 168,
+      "r": 12,
+      "color": "#c9e6c4",
+      "kind": "bell"
+    },
+    {
+      "x": 89,
+      "y": 149,
+      "r": 5,
+      "color": "#e6a15e",
+      "kind": "window"
+    },
+    {
+      "x": 232,
+      "y": 169,
+      "r": 7,
+      "color": "#e6a15e",
+      "kind": "lamp"
+    },
+    {
+      "x": 133,
+      "y": 202,
+      "r": 10,
+      "color": "#e6a15e",
+      "kind": "lamp"
+    },
+    {
+      "x": 255,
+      "y": 205,
+      "r": 5,
+      "color": "#8ff0d0",
+      "kind": "mushroom"
+    },
+    {
+      "x": 148,
+      "y": 64,
+      "r": 89,
+      "color": "#66847a",
+      "kind": "shaft",
+      "angle": 28
+    },
+    {
+      "x": 172,
+      "y": 47,
+      "r": 108,
+      "color": "#66847a",
+      "kind": "shaft",
+      "angle": 21
+    }
   ]
 }

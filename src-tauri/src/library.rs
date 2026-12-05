@@ -16,11 +16,14 @@ fn reveal(dir: &std::path::Path) -> Result<(), String> {
 	Ok(())
 }
 
-/// The worlds of a version, the most recently played first.
+/// The worlds of a version, the most recently played first. Measuring them reads every file's size, so it is done
+/// away from the window's own thread.
 #[tauri::command]
-pub fn worlds(version: String, edition: Option<Edition>) -> Vec<worlds::World> {
+pub async fn worlds(version: String, edition: Option<Edition>) -> Vec<worlds::World> {
 	let instance = launch::instance_of(&version, edition);
-	worlds::list(&instance, &paths::instance(&instance))
+	tokio::task::spawn_blocking(move || worlds::list(&instance, &paths::instance(&instance)))
+		.await
+		.unwrap_or_default()
 }
 
 /// Runs `work` on a world while no game starts or runs, and answers with the worlds as they are afterwards.

@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.Window;
 import java.io.File;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,11 +16,13 @@ import life.shizune.anchorkit.Kit;
 import life.shizune.anchorkit.Loading;
 import life.shizune.anchorkit.ShotNames;
 import life.shizune.anchorkit.WorldMemory;
+import life.shizune.anchorkit.WorldNames;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.components.toasts.ToastManager;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import net.minecraft.client.quickplay.QuickPlay;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.storage.LevelStorageSource;
 
@@ -45,6 +48,23 @@ final class Added {
 		experimental(minecraft);
 		shots(minecraft);
 		worlds();
+		names(minecraft);
+	}
+
+	private static void names(final Minecraft minecraft) throws ReflectiveOperationException {
+		String written = WorldNames.PREFIX + "e6ada3e99da2e4baa4e98b922028313129";
+		SelfTest.check("正面交鋒 (11)".equals(WorldNames.decode(written)), "a world name the launcher wrote in hexadecimal is read back");
+		SelfTest.check("New World".equals(WorldNames.decode("New World")) && WorldNames.decode(null) == null
+			&& (WorldNames.PREFIX + "zz").equals(WorldNames.decode(WorldNames.PREFIX + "zz")), "any other name is left as it came");
+		Method join = QuickPlay.class.getDeclaredMethod("joinSingleplayerWorld", Minecraft.class, String.class);
+		SelfTest.check(Modifier.isStatic(join.getModifiers()), "the game still opens a named world by one static call");
+		// the game is asked for a world that is not there, named the launcher's way: it says so on a screen of its own,
+		// and by then the kit has read the name back
+		Screen before = minecraft.gui.screen();
+		join.setAccessible(true);
+		join.invoke(null, minecraft, WorldNames.PREFIX + "e4b88de59ca8e98099e8a3a1");
+		SelfTest.check("不在這裡".equals(WorldNames.last()), "the game opens a named world through the kit, which read back: " + WorldNames.last());
+		minecraft.gui.setScreen(before);
 	}
 
 	private static void background(final Minecraft minecraft) {

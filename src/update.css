@@ -1,6 +1,7 @@
 /*
- * 霧宿啟動器 update window: the bell, gold and silver, in drifting fog. It sways while it waits, swings and
- * rings while the new build comes down, and gives one last strike before the launcher restarts.
+ * 霧宿啟動器 update window: a pier in drifting fog, a row of lamps along it and the bell at its far end. The
+ * lamps are lit one after another as the new build comes down, a light runs along them while it is swapped in, and
+ * the bell answers once before the launcher restarts. update.js draws the lamps; the rest is here.
  */
 .update-window {
 	display: flex;
@@ -22,36 +23,33 @@
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(rgba(21, 22, 31, 0.35), rgba(21, 22, 31, 0.75));
+	background: linear-gradient(rgba(21, 22, 31, 0.5), rgba(21, 22, 31, 0.82));
+}
+
+/* one canvas pixel to two of the window's, as blocky as the picture under it */
+.lamps {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	z-index: 2;
+	image-rendering: pixelated;
 }
 
 .bell {
 	position: absolute;
-	left: 50%;
-	top: 30px;
-	width: 64px;
-	height: 64px;
-	margin-left: -32px;
+	right: 34px;
+	top: 52px;
+	width: 32px;
+	height: 32px;
 	z-index: 2;
 	image-rendering: pixelated;
 	transform-origin: 50% 8%;
-	animation: sway 3.2s ease-in-out infinite;
+	opacity: 0.55;
+	transition: opacity 0.6s;
 }
-
-.rings {
-	position: absolute;
-	left: 50%;
-	top: 62px;
-	z-index: 1;
-}
-.rings span {
-	position: absolute;
-	left: -20px;
-	top: -20px;
-	width: 40px;
-	height: 40px;
-	border: var(--px) solid var(--gold);
-	opacity: 0;
+.update-window.working .bell {
+	opacity: 0.8;
 }
 
 .fog {
@@ -66,80 +64,45 @@
 	animation: drift 40s linear infinite;
 }
 .fog-back {
-	top: 58px;
+	top: 34px;
+	z-index: 1;
 	background-image: url("assets/fog_far.png");
-	opacity: 0.8;
+	opacity: 0.7;
 }
 .fog-front {
-	bottom: -10px;
+	bottom: -22px;
 	height: 70px;
 	background-image: url("assets/fog_near.png");
+	opacity: 0.8;
 	animation-duration: 24s;
 	animation-direction: reverse;
 }
 
-/* while the new build comes down: the bell swings and its rings spread */
-.update-window.working .bell {
-	animation: swing 0.9s ease-in-out infinite;
-}
-.update-window.working .rings span {
-	animation: ring 1.8s steps(6) infinite;
-}
-.update-window.working .rings span:nth-child(2) {
-	animation-delay: 0.6s;
-}
-.update-window.working .rings span:nth-child(3) {
-	animation-delay: 1.2s;
-}
-
-/* the last strike before the restart */
+/* every lamp lit: the bell answers, and the fog lifts for a moment */
 .update-window.done .bell {
-	animation: strike 0.5s ease-out 2;
-}
-.update-window.done .rings span {
-	animation: ring 0.9s steps(5) infinite;
+	opacity: 1;
+	animation: strike 0.7s ease-out 2;
 }
 .update-window.done .update-scene::after {
-	animation: flash 0.9s ease-out;
+	animation: flash 1.2s ease-out;
+}
+.update-window.done .fog {
+	opacity: 0.35;
+	transition: opacity 1.2s;
 }
 
-@keyframes sway {
-	0%,
-	100% {
-		transform: rotate(-4deg);
-	}
-	50% {
-		transform: rotate(4deg);
-	}
-}
-@keyframes swing {
-	0%,
-	100% {
-		transform: rotate(-16deg);
-	}
-	50% {
-		transform: rotate(16deg);
-	}
-}
 @keyframes strike {
 	0% {
-		transform: rotate(0) scale(1);
+		transform: rotate(0);
 	}
-	30% {
-		transform: rotate(-22deg) scale(1.08);
+	25% {
+		transform: rotate(-20deg);
 	}
-	100% {
-		transform: rotate(0) scale(1);
-	}
-}
-@keyframes ring {
-	0% {
-		transform: scale(0.6);
-		opacity: 0.9;
+	60% {
+		transform: rotate(12deg);
 	}
 	100% {
-		transform: scale(3.2);
-		opacity: 0;
+		transform: rotate(0);
 	}
 }
 @keyframes drift {
@@ -152,19 +115,17 @@
 }
 @keyframes flash {
 	0% {
-		background: rgba(240, 220, 140, 0.45);
+		background: rgba(240, 220, 140, 0.4);
 	}
 	100% {
-		background: linear-gradient(rgba(21, 22, 31, 0.35), rgba(21, 22, 31, 0.75));
+		background: linear-gradient(rgba(21, 22, 31, 0.5), rgba(21, 22, 31, 0.82));
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.bell,
 	.fog,
-	.rings span,
-	.update-window.working .bell,
-	.update-window.done .bell {
+	.update-window.done .bell,
+	.update-window.done .update-scene::after {
 		animation: none;
 	}
 }

@@ -60,6 +60,23 @@ pub fn safe_folder(name: &str) -> bool {
 	plain && !name.is_empty() && name.len() <= 255 && !name.contains(['/', '\\', ':']) && name != "." && name != ".."
 }
 
+/// What a world name written out for Rust Anchor Kit starts with; the kit's `WorldNames` reads the same.
+const WRITTEN: &str = "anchorkit-utf8-";
+
+/// The world folder as the game is told it on the command line, or none when it cannot be told at all. Java on
+/// Windows reads its arguments in the system's code page, so a name in letters that page lacks arrives as question
+/// marks: a name that is not plain ASCII goes as the hexadecimal of its UTF-8 bytes, which Rust Anchor Kit turns
+/// back. Without the kit (`kit` false) such a name cannot be handed over and the game starts at its title.
+pub fn told(folder: &str, kit: bool) -> Option<String> {
+	if folder.bytes().all(|b| (0x20..0x7f).contains(&b)) {
+		Some(folder.to_string())
+	} else if kit {
+		Some(format!("{WRITTEN}{}", hex::encode(folder.as_bytes())))
+	} else {
+		None
+	}
+}
+
 /// The worlds of the instance in `game_dir`, the most recently played first.
 pub fn list(instance: &str, game_dir: &Path) -> Vec<World> {
 	let record: Record = std::fs::read_to_string(game_dir.join(RECORD))
@@ -86,13 +103,15 @@ pub fn list(instance: &str, game_dir: &Path) -> Vec<World> {
 				name: seen.map(|s| s.name.trim()).filter(|n| !n.is_empty()).unwrap_or(&folder).to_string(),
 				last_played: seen.map_or(changed, |s| s.last_played.max(changed)),
 				seconds: seen.map_or(0, |s| s.seconds),
-				size: size_of(&path),
+				// measured below, several worlds at a time
+				size: 0,
 				last: false,
 				backups: backup::list_world(instance, &folder),
 				folder,
 			})
 		})
 		.collect();
+	measure(&mut out, &game_dir.join("saves"));
 	out.sort_by_key(|w| std::cmp::Reverse(w.last_played));
 	// the kit's word for the last one played wins; without it, the one whose files changed last
 	let last = out
@@ -103,6 +122,21 @@ pub fn list(instance: &str, game_dir: &Path) -> Vec<World> {
 		out[i].last = true;
 	}
 	out
+}
+
+/// How many worlds are measured at once.
+const MEASURED_AT_ONCE: usize = 8;
+
+/// Fills in how much room each world takes, a few worlds at a time: a world is thousands of files, and a player
+/// may keep dozens of worlds.
+fn measure(worlds: &mut [World], saves: &Path) {
+	for batch in worlds.chunks_mut(MEASURED_AT_ONCE) {
+		std::thread::scope(|scope| {
+			for world in batch {
+				scope.spawn(move || world.size = size_of(&saves.join(&world.folder)));
+			}
+		});
+	}
 }
 
 /// Whether `folder` is a world of the instance in `game_dir`.
@@ -130,6 +164,18 @@ fn size_of(dir: &Path) -> u64 {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn a_world_name_reaches_the_game_whatever_the_code_page() {
+		assert_eq!(told("New World (2)", false).as_deref(), Some("New World (2)"));
+		assert_eq!(told("New World (2)", true).as_deref(), Some("New World (2)"));
+		assert_eq!(
+			told("正面交鋒 (11)", true).as_deref(),
+			Some("anchorkit-utf8-e6ada3e99da2e4baa4e98b922028313129")
+		);
+		// without the kit there is nobody to read it back
+		assert_eq!(told("正面交鋒", false), None);
+	}
 
 	#[test]
 	fn only_plain_world_folders_are_taken() {
