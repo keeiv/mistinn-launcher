@@ -27,6 +27,7 @@ mod settings;
 mod shots;
 mod skin;
 mod update;
+mod wardrobe;
 mod worlds;
 
 use auth::Account;
@@ -63,9 +64,12 @@ const OUTPUT_LINES: usize = 4000;
 struct AccountView {
 	name: String,
 	kind: &'static str,
-	/// An offline account's own skin, as a PNG data URL for the preview; none for the default.
+	/// The account's skin, as a PNG data URL for the preview: an offline account's own, or the one
+	/// a signed-in account was last seen wearing; none for the default.
 	skin: Option<String>,
 	slim_arms: bool,
+	/// The offline account a signed-in one carries on from, by name.
+	earlier: Option<String>,
 }
 
 /// Everything the window needs when it opens.
@@ -90,11 +94,22 @@ fn account_views(accounts: &[Account]) -> Vec<AccountView> {
 	accounts
 		.iter()
 		.map(|a| {
+			if let Account::Microsoft { uuid, .. } = a {
+				let kept = wardrobe::kept_skin(uuid);
+				return AccountView {
+					name: a.name().to_string(),
+					kind: "microsoft",
+					slim_arms: kept.as_ref().is_some_and(|(_, slim)| *slim),
+					skin: kept.map(|(image, _)| image),
+					earlier: a.earlier().map(|e| e.name.clone()),
+				};
+			}
 			let skin = match a {
 				Account::Offline { uuid, .. } => skin::load(uuid),
 				Account::Microsoft { .. } => None,
 			};
 			AccountView {
+				earlier: None,
 				name: a.name().to_string(),
 				kind: match a {
 					Account::Microsoft { .. } => "microsoft",
@@ -194,8 +209,11 @@ fn add_offline(app: tauri::State<'_, AppState>, name: String) -> Result<Vec<Acco
 fn remove_account(app: tauri::State<'_, AppState>, index: usize) -> Result<Vec<AccountView>, String> {
 	let mut accounts = app.accounts.lock().unwrap();
 	if index < accounts.len() {
-		if let Account::Offline { uuid, .. } = accounts.remove(index) {
-			let _ = skin::remove(&uuid);
+		match accounts.remove(index) {
+			Account::Offline { uuid, .. } => {
+				let _ = skin::remove(&uuid);
+			}
+			Account::Microsoft { uuid, .. } => wardrobe::forget(&uuid),
 		}
 		auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
 	}
@@ -208,16 +226,142 @@ async fn microsoft_start() -> Result<auth::DeviceCode, String> {
 	auth::start_device_code().await.map_err(|e| format!("{e:#}"))
 }
 
+/// Opens Microsoft's sign-in page in the player's browser, the code already filled in.
+#[tauri::command]
+fn microsoft_open(code: auth::DeviceCode) -> Result<(), String> {
+	let page = code.sign_in_page().ok_or("this sign-in page does not take the code by itself")?;
+	// handed to the browser as one argument, with no shell in between to read the page's address
+	let mut open = if cfg!(windows) {
+		let mut open = std::process::Command::new("rundll32");
+		open.arg("url.dll,FileProtocolHandler");
+		open
+	} else if cfg!(target_os = "macos") {
+		std::process::Command::new("open")
+	} else {
+		std::process::Command::new("xdg-open")
+	};
+	open.arg(page).spawn().map_err(|e| e.to_string())?;
+	Ok(())
+}
+
 /// Finishes a Microsoft sign-in, saves the account and returns the list.
 #[tauri::command]
 async fn microsoft_finish(app: tauri::AppHandle, code: auth::DeviceCode) -> Result<Vec<AccountView>, String> {
 	let account = auth::finish_device_code(&code).await.map_err(|e| format!("{e:#}"))?;
 	let state = app.state::<AppState>();
 	let mut accounts = state.accounts.lock().unwrap();
-	accounts.retain(|a| a.name() != account.name());
+	// signing in again is the same player; signing in for the first time carries on from the
+	// offline account they played under, when there is exactly one to carry on from
+	let before = accounts
+		.iter()
+		.find(|a| matches!(a, Account::Microsoft { .. }) && a.name() == account.name());
+	let account = if let Some(before) = before {
+		account.carrying_on(before)
+	} else {
+		let mut offline = accounts.iter().filter(|a| matches!(a, Account::Offline { .. }));
+		match (offline.next(), offline.next()) {
+			(Some(only), None) => account.carrying_on_from(Some(only)),
+			_ => account,
+		}
+	};
+	accounts.retain(|a| !(matches!(a, Account::Microsoft { .. }) && a.name() == account.name()));
 	accounts.insert(0, account);
 	auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
 	Ok(account_views(&accounts))
+}
+
+/// Says which offline account a signed-in one carries on from (`from`, an index), or nobody: the
+/// worlds of the 霧宿 mod go on knowing the player by that account.
+#[tauri::command]
+fn carry_on(app: tauri::State<'_, AppState>, index: usize, from: Option<usize>) -> Result<Vec<AccountView>, String> {
+	let mut accounts = app.accounts.lock().unwrap();
+	let before = match from {
+		Some(i) => Some(
+			accounts
+				.get(i)
+				.filter(|a| matches!(a, Account::Offline { .. }))
+				.cloned()
+				.ok_or("that is not an offline account")?,
+		),
+		None => None,
+	};
+	match accounts.get(index) {
+		Some(account @ Account::Microsoft { .. }) => {
+			let linked = account.clone().carrying_on_from(before.as_ref());
+			accounts[index] = linked;
+		}
+		_ => return Err("only a signed-in account carries on from another".into()),
+	}
+	auth::save(&accounts).map_err(|e| format!("{e:#}"))?;
+	Ok(account_views(&accounts))
+}
+
+/// A signed-in account with a token that still works, renewing and saving it when it is about to
+/// run out.
+async fn signed_in(app: &tauri::AppHandle, index: usize) -> Result<(String, String), String> {
+	let state = app.state::<AppState>();
+	let account = state
+		.accounts
+		.lock()
+		.unwrap()
+		.get(index)
+		.cloned()
+		.ok_or("choose an account first")?;
+	let Account::Microsoft { expires_at, .. } = &account else {
+		return Err("sign in to a Microsoft account first".into());
+	};
+	let now = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map_or(0, |d| d.as_secs());
+	let account = if *expires_at <= now + 120 {
+		let renewed = auth::refresh(&account).await.map_err(|e| format!("{e:#}"))?;
+		let mut accounts = state.accounts.lock().unwrap();
+		if let Some(slot) = accounts.get_mut(index).filter(|a| a.name() == account.name()) {
+			*slot = renewed.clone();
+		}
+		let _ = auth::save(&accounts);
+		renewed
+	} else {
+		account
+	};
+	match account {
+		Account::Microsoft { uuid, access_token, .. } => Ok((uuid, access_token)),
+		Account::Offline { .. } => Err("sign in to a Microsoft account first".into()),
+	}
+}
+
+/// What a signed-in account wears and owns: its skin and its capes.
+#[tauri::command]
+async fn wardrobe(app: tauri::AppHandle, index: usize) -> Result<wardrobe::Wardrobe, String> {
+	let (uuid, token) = signed_in(&app, index).await?;
+	wardrobe::fetch(&uuid, &token).await.map_err(|e| format!("{e:#}"))
+}
+
+/// Puts a new skin on a signed-in account (a PNG, and whether it was drawn for slim arms), or
+/// goes back to the default one when there is no image.
+#[tauri::command]
+async fn wear_skin(app: tauri::AppHandle, index: usize, image: Option<Vec<u8>>, slim_arms: bool) -> Result<wardrobe::Wardrobe, String> {
+	let (uuid, token) = signed_in(&app, index).await?;
+	match image {
+		Some(png) => wardrobe::set_skin(&uuid, &token, &png, slim_arms).await,
+		None => wardrobe::reset_skin(&uuid, &token).await,
+	}
+	.map_err(|e| format!("{e:#}"))
+}
+
+/// Wears one of a signed-in account's capes, or none.
+#[tauri::command]
+async fn wear_cape(app: tauri::AppHandle, index: usize, cape: Option<String>) -> Result<wardrobe::Wardrobe, String> {
+	let (uuid, token) = signed_in(&app, index).await?;
+	wardrobe::set_cape(&uuid, &token, cape.as_deref())
+		.await
+		.map_err(|e| format!("{e:#}"))
+}
+
+/// The accounts as they stand now: a signed-in account's face changes with its wardrobe.
+#[tauri::command]
+fn list_accounts(app: tauri::State<'_, AppState>) -> Vec<AccountView> {
+	account_views(&app.accounts.lock().unwrap())
 }
 
 /// Writes out the mod built into the launcher and returns where it is.
@@ -320,11 +464,17 @@ async fn play(
 			.ok_or("choose an account first")?;
 		if matches!(chosen, Account::Microsoft { .. }) {
 			chosen = auth::refresh(&chosen).await.map_err(|e| format!("{e:#}"))?;
-			let mut accounts = state.accounts.lock().unwrap();
-			if let Some(slot) = accounts.get_mut(account) {
-				*slot = chosen.clone();
+			{
+				let mut accounts = state.accounts.lock().unwrap();
+				if let Some(slot) = accounts.get_mut(account) {
+					*slot = chosen.clone();
+				}
+				let _ = auth::save(&accounts);
 			}
-			let _ = auth::save(&accounts);
+			// what the account wears now, for the mod to show in rooms; an old picture does if Mojang is away
+			if let Account::Microsoft { uuid, access_token, .. } = &chosen {
+				let _ = wardrobe::fetch(uuid, access_token).await;
+			}
 		}
 		let request = launch::Request {
 			version,
@@ -837,7 +987,13 @@ fn main() {
 			remove_account,
 			set_skin,
 			clear_skin,
+			carry_on,
+			wardrobe,
+			wear_skin,
+			wear_cape,
+			list_accounts,
 			microsoft_start,
+			microsoft_open,
 			microsoft_finish,
 			play,
 			check_invite,

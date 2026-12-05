@@ -170,7 +170,15 @@
 						<span id="ms-note" class="note" hidden>這個版本沒有內建微軟登入：請改用官方發布的啟動器，或使用離線帳號。</span>
 					</div>
 					<div id="skin-panel" class="skin-panel" hidden>
-						<canvas id="skin-face" class="skin-face" width="8" height="8" aria-hidden="true"></canvas>
+						<canvas
+							id="skin-figure"
+							class="skin-figure"
+							width="288"
+							height="432"
+							tabindex="0"
+							role="img"
+							aria-label="角色預覽：拖曳或用方向鍵轉動"
+						></canvas>
 						<div class="skin-controls">
 							<p class="note" id="skin-title"></p>
 							<div class="row" role="radiogroup" aria-label="手臂">
@@ -181,7 +189,17 @@
 								<button id="skin-pick" class="btn small" type="button">選擇皮膚圖片…</button>
 								<button id="skin-clear" class="btn small" type="button">恢復預設</button>
 							</div>
-							<p class="note">64×64 或 64×32 的 PNG。離線遊玩時套用，所有版本都適用。</p>
+							<div id="cape-block" hidden>
+								<span class="label">披風</span>
+								<div id="capes" class="row capes" role="radiogroup" aria-label="披風"></div>
+								<p id="cape-none" class="note" hidden>這個帳號沒有披風。</p>
+							</div>
+							<div id="carry-block" hidden>
+								<label class="label" for="carry-on">沿用離線帳號</label>
+								<select id="carry-on"></select>
+								<p class="note">霧宿的世界與房間會繼續用這個離線帳號認你，背包與進度都還在；別人看到的仍是你現在的名字。</p>
+							</div>
+							<p class="note" id="skin-note"></p>
 						</div>
 						<input id="skin-file" type="file" accept="image/png" hidden />
 					</div>
@@ -190,8 +208,9 @@
 						<button class="btn small" type="submit">加入離線帳號</button>
 					</form>
 					<div id="ms-code" class="code" hidden>
-						<p>在瀏覽器開啟 <b id="ms-url"></b>，輸入代碼：</p>
+						<p id="ms-how">請在瀏覽器開啟下面的網址，輸入代碼：</p>
 						<p class="big-code" id="ms-user-code"></p>
+						<p><b id="ms-url"></b> <button id="ms-open" class="btn small" type="button">再開一次登入頁</button></p>
 						<p class="note">登入完成後會自動回到這裡。</p>
 					</div>
 				</section>

@@ -264,10 +264,25 @@ pub async fn run(
 	// world; on other versions a resource pack in place of the default skins
 	let mut skin_args: Vec<String> = vec![];
 	if mistinn {
-		if let Some((file, slim)) = crate::skin::for_mod(&game_dir, &request.account)? {
+		let mut skin = crate::skin::for_mod(&game_dir, &request.account)?;
+		if let Account::Microsoft { uuid, .. } = &request.account {
+			// a room asks nobody for an account, so the mod is handed what this one wears, to show the others
+			let (worn, cape) = crate::wardrobe::for_mod(uuid);
+			skin = worn;
+			if let Some(cape) = cape {
+				skin_args.push(format!("-Dmistinn.cape={}", cape.display()));
+			}
+			if let Some(earlier) = request.account.earlier() {
+				// who the worlds knew this player as before they signed in: their things are kept under it
+				skin_args.push(format!("-Dmistinn.identity.name={}", earlier.name));
+				skin_args.push(format!("-Dmistinn.identity.uuid={}", earlier.uuid));
+				log("[launcher] carrying on from the earlier offline account".to_string());
+			}
+		}
+		if let Some((file, slim)) = skin {
 			skin_args.push(format!("-Dmistinn.skin={}", file.display()));
 			skin_args.push(format!("-Dmistinn.skin.slim={slim}"));
-			log("[launcher] offline skin handed to the mod".to_string());
+			log("[launcher] skin handed to the mod".to_string());
 		}
 	} else if crate::skin::apply(&game_dir, &request.account)? {
 		log("[launcher] offline skin pack on".to_string());

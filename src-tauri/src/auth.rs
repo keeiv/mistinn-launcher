@@ -16,6 +16,15 @@ use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+/// Who a signed-in player was before they had an account here: the offline account they played
+/// under. Worlds keep a player's things under an id, so the 霧宿 mod is told this one and the
+/// worlds go on knowing them by it; nobody is shown it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Earlier {
+	pub name: String,
+	pub uuid: String,
+}
+
 /// A saved account: a Microsoft one with its tokens, or an offline one with a name and a made-up
 /// UUID.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -27,6 +36,9 @@ pub enum Account {
 		access_token: String,
 		refresh_token: String,
 		expires_at: u64,
+		/// The offline account this one carries on from, if any; absent in files from before 0.2.1.
+		#[serde(default)]
+		earlier: Option<Earlier>,
 	},
 	Offline {
 		name: String,
@@ -40,6 +52,40 @@ impl Account {
 		match self {
 			Account::Microsoft { name, .. } | Account::Offline { name, .. } => name,
 		}
+	}
+
+	/// Who this account was before, if it carries on from an offline account.
+	pub fn earlier(&self) -> Option<&Earlier> {
+		match self {
+			Account::Microsoft { earlier, .. } => earlier.as_ref(),
+			Account::Offline { .. } => None,
+		}
+	}
+
+	/// This account, carrying on from whoever `before` carried on from: a renewed sign-in is the
+	/// same player.
+	#[must_use]
+	pub fn carrying_on(mut self, before: &Account) -> Account {
+		if let (Account::Microsoft { earlier, .. }, Some(kept)) = (&mut self, before.earlier()) {
+			*earlier = Some(kept.clone());
+		}
+		self
+	}
+
+	/// This account, carrying on from the offline account `from` (or from nobody). Only a
+	/// signed-in account carries on from anyone.
+	#[must_use]
+	pub fn carrying_on_from(mut self, from: Option<&Account>) -> Account {
+		if let Account::Microsoft { earlier, .. } = &mut self {
+			*earlier = match from {
+				Some(Account::Offline { name, uuid }) => Some(Earlier {
+					name: name.clone(),
+					uuid: uuid.clone(),
+				}),
+				_ => None,
+			};
+		}
+		self
 	}
 }
 
@@ -164,6 +210,65 @@ pub fn offline(name: &str) -> Result<Account> {
 mod tests {
 	use super::*;
 
+	fn signed_in(earlier: Option<Earlier>) -> Account {
+		Account::Microsoft {
+			name: "Signed_In".into(),
+			uuid: "0123456789abcdef0123456789abcdef".into(),
+			access_token: "a".into(),
+			refresh_token: "r".into(),
+			expires_at: 1,
+			earlier,
+		}
+	}
+
+	#[test]
+	fn the_sign_in_page_carries_the_code_only_to_microsoft() {
+		let code = |page: &str, user_code: &str| DeviceCode {
+			user_code: user_code.into(),
+			device_code: "d".into(),
+			verification_uri: page.into(),
+			interval: 5,
+			expires_in: 900,
+		};
+		assert_eq!(
+			code("https://www.microsoft.com/link", "ABCD2345").sign_in_page().as_deref(),
+			Some("https://www.microsoft.com/link?otc=ABCD2345")
+		);
+		// a page that is not Microsoft's, or a code that would add to the address, is left to the player
+		assert_eq!(code("https://example.com/link", "ABCD2345").sign_in_page(), None);
+		assert_eq!(code("https://www.microsoft.com/link", "AB&x=1").sign_in_page(), None);
+		assert_eq!(code("https://www.microsoft.com/link", "").sign_in_page(), None);
+	}
+
+	#[test]
+	fn an_account_file_from_before_0_2_1_still_reads() {
+		let old = r#"[{"kind":"microsoft","name":"Signed_In","uuid":"01","access_token":"a","refresh_token":"r","expires_at":1}]"#;
+		let accounts: Vec<Account> = serde_json::from_str(old).unwrap();
+		assert!(accounts[0].earlier().is_none());
+	}
+
+	#[test]
+	fn a_renewed_sign_in_is_still_who_it_was() {
+		let offline = Account::Offline {
+			name: "Old_Hunter".into(),
+			uuid: "ab".into(),
+		};
+		let linked = signed_in(None).carrying_on_from(Some(&offline));
+		assert_eq!(
+			linked.earlier(),
+			Some(&Earlier {
+				name: "Old_Hunter".into(),
+				uuid: "ab".into()
+			})
+		);
+		let renewed = signed_in(None).carrying_on(&linked);
+		assert_eq!(renewed.earlier(), linked.earlier());
+		assert!(linked.carrying_on_from(None).earlier().is_none());
+		// an offline account carries on from nobody, and nobody carries on from a signed-in one
+		assert!(offline.clone().carrying_on_from(Some(&offline)).earlier().is_none());
+		assert!(signed_in(None).carrying_on_from(Some(&signed_in(None))).earlier().is_none());
+	}
+
 	#[test]
 	fn creates_offline_account_with_a_valid_name() {
 		let Account::Offline { name, uuid } = offline("New_Hunter25").unwrap() else {
@@ -197,6 +302,23 @@ pub struct DeviceCode {
 	pub verification_uri: String,
 	pub interval: u64,
 	pub expires_in: u64,
+}
+
+impl DeviceCode {
+	/// Microsoft's sign-in page with the code already filled in, so the player only has to press
+	/// on; none when the page or the code is not what Microsoft is known to hand out, and then
+	/// the player types the code themselves.
+	pub fn sign_in_page(&self) -> Option<String> {
+		let page = self.verification_uri.as_str();
+		let known = [
+			"https://www.microsoft.com/link",
+			"https://microsoft.com/link",
+			"https://login.live.com/oauth20_remoteconnect.srf",
+		];
+		let code = self.user_code.as_str();
+		let plain = !code.is_empty() && code.len() <= 16 && code.bytes().all(|b| b.is_ascii_alphanumeric());
+		(known.contains(&page) && plain).then(|| format!("{page}?otc={code}"))
+	}
 }
 
 /// The Azure application ID Microsoft sign-in runs under, or why sign-in is not available.
@@ -273,7 +395,7 @@ pub async fn refresh(account: &Account) -> Result<Account> {
 		.as_str()
 		.ok_or_else(|| anyhow!("please sign in to Microsoft again"))?;
 	let refresh = response["refresh_token"].as_str().unwrap_or(refresh_token);
-	minecraft_login(access, refresh).await
+	Ok(minecraft_login(access, refresh).await?.carrying_on(account))
 }
 
 async fn post_json(url: &str, body: Value) -> Result<Value> {
@@ -347,5 +469,6 @@ async fn minecraft_login(ms_access: &str, refresh: &str) -> Result<Account> {
 		access_token: token,
 		refresh_token: refresh.to_string(),
 		expires_at: now + expires_in,
+		earlier: None,
 	})
 }
