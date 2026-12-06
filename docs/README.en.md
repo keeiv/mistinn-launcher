@@ -22,11 +22,11 @@
 
 > **Microsoft sign-in works** (from 0.2.0): you sign in on Microsoft's own page, and the launcher never sees your password. Offline accounts already in use work as before; a new one needs one sign-in first.
 
-Press **出發** (Go) and it downloads the game, Java, Fabric, Mistinn: Exile and a full set of performance mods, and tunes the settings to your computer.
+Press **出發** (Go) and it downloads the game, Java, Fabric or NeoForge, Mistinn: Exile and a full set of performance mods, and tunes the settings to your computer.
 
 ![The launcher: a rail on the left with the two editions' bells, Gilded chosen; behind, a shore at dusk in the fog with a golden bell hung at the end of a stone pier and a lit lighthouse beyond, golden motes drifting; at the top right the account and the settings, minimise and close buttons, right of centre the Mistinn: Exile wordmark, what is new at the lower left, and the Go button and its menu at the lower right](images/launcher.png)
 
-The rail on the left switches between Mistinn's two editions: **Mistinn: Exile - Gilded** (Fabric) and **Mistinn: Exile - Frostsilver** (NeoForge). Each has its own picture, its lights flickering and its bell's toll rippling out over the water; golden motes drift over the Gilded one, snow falls on the Frostsilver one. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings". Frostsilver is not out yet; once it is, it installs from here.
+The rail on the left switches between Mistinn's two editions: **Mistinn: Exile - Gilded** (Fabric) and **Mistinn: Exile - Frostsilver** (NeoForge). Each has its own picture, its lights flickering and its bell's toll rippling out over the water; golden motes drift over the Gilded one, snow falls on the Frostsilver one, and both can be installed, updated and played together directly from the launcher. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings".
 
 The third bell on the rail is **Mistinn: Woodland** (霧宿：森語). It is another work set in the same fog, not a third edition of Exile, and it is still being made: for now the launcher shows its picture (an old forest in the mist, fireflies under the trees, a leaf coming down now and then) and its start button reads 敬請期待, coming soon.
 
