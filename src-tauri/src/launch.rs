@@ -206,6 +206,7 @@ pub async fn run(
 			Err(e) => log(format!("[launcher] relay not installed, rooms open by direct address only: {e:#}")),
 		}
 		neoforge::no_early_window(&game_dir)?;
+		neoforge::no_load_warnings(&game_dir)?;
 		stage("mods")(1, 1);
 	} else if loader_profile.is_some() {
 		stage("mods")(0, 1);
