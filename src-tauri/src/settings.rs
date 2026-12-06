@@ -16,6 +16,8 @@ const SYSTEM_RESERVE_MB: u64 = 1536;
 const MAX_ARGS_LEN: usize = 2000;
 
 /// What the player can change beyond the three ways to play.
+// each switch is one checkbox of the settings form, saved under its own key
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Advanced {
 	/// Memory for the game in megabytes; none follows the chosen way to play.
@@ -36,6 +38,10 @@ pub struct Advanced {
 	/// Whether the notices and tutorial hints the game repeats are left out.
 	#[serde(default = "yes")]
 	pub quiet_prompts: bool,
+	/// Whether versions without 霧宿 get the launcher's set of mods; off, only the loader goes in and the
+	/// mods folder is the player's own.
+	#[serde(default = "yes")]
+	pub auto_mods: bool,
 }
 
 /// The default for settings that start out on.
@@ -52,6 +58,7 @@ impl Default for Advanced {
 			backups: true,
 			quiet_background: true,
 			quiet_prompts: true,
+			auto_mods: true,
 		}
 	}
 }
@@ -170,6 +177,14 @@ pub fn split_args(text: &str) -> Result<Vec<String>, String> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn settings_saved_before_a_switch_existed_have_it_on() {
+		let old: Advanced = serde_json::from_str(r#"{ "jvm_args": "", "java_path": "" }"#).unwrap();
+		assert!(old.auto_mods && old.backups && old.quiet_prompts);
+		let off: Advanced = serde_json::from_str(r#"{ "auto_mods": false }"#).unwrap();
+		assert!(!off.auto_mods);
+	}
 
 	#[test]
 	fn saving_keeps_the_other_keys() {

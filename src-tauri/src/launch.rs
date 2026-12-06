@@ -218,16 +218,23 @@ pub async fn run(
 		}
 		let cache = game_dir.join(".mistinn-mods");
 		std::fs::create_dir_all(&cache)?;
-		let plan = pack::resolve(id, mistinn, &settings, &cache, &bundled).await?;
-		pack::install(&plan, &game_dir, &cache, &bundled, stage("mods")).await?;
-		if !plan.missing.is_empty() {
-			log(format!(
-				"[launcher] no build for this version, skipped: {}",
-				plan.missing.join(", ")
-			));
-		}
-		for note in &plan.notes {
-			log(format!("[launcher] {note}"));
+		if !mistinn && !request.advanced.auto_mods {
+			// the player's own mods only: the loader, and nothing of the launcher's beside them
+			pack::clear(&game_dir, &cache)?;
+			log("[launcher] own mods only: none of the launcher's set installed".to_string());
+			stage("mods")(1, 1);
+		} else {
+			let plan = pack::resolve(id, mistinn, &settings, &cache, &bundled).await?;
+			pack::install(&plan, &game_dir, &cache, &bundled, stage("mods")).await?;
+			if !plan.missing.is_empty() {
+				log(format!(
+					"[launcher] no build for this version, skipped: {}",
+					plan.missing.join(", ")
+				));
+			}
+			for note in &plan.notes {
+				log(format!("[launcher] {note}"));
+			}
 		}
 	}
 	if request.advanced.backups {

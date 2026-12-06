@@ -165,7 +165,7 @@
 					</div>
 					<select id="version"></select>
 					<p id="version-note" class="note warn" hidden>
-						此版本沒有支援《霧宿：追放》。會以一般模式遊玩，並加入小地圖、世界地圖等模組。
+						<span id="version-note-text">此版本沒有支援《霧宿：追放》。會以一般模式遊玩，並加入小地圖、世界地圖等模組。</span>
 					</p>
 				</section>
 
@@ -267,6 +267,8 @@
 						><input id="adv-quiet-background" type="checkbox" /> 遊戲視窗在背景時降低幀數、調小音量（霧宿版本）</label
 					>
 					<label class="check"><input id="adv-quiet-prompts" type="checkbox" /> 略過每次都會跳出的提示與新手教學</label>
+					<label class="check"><input id="adv-auto-mods" type="checkbox" /> 霧宿以外的版本，自動裝上效能與地圖模組</label>
+					<p class="note">關掉後只裝 Fabric，啟動器先前放進去的模組會移走，你自己放的不動。</p>
 					<div class="row">
 						<button id="adv-save" class="btn small" type="button">儲存設定</button>
 						<button id="adv-reset" class="btn small" type="button">恢復預設</button>

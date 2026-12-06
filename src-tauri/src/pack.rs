@@ -400,9 +400,59 @@ pub async fn install(
 	Ok(())
 }
 
+/// Takes the launcher's own mods out of an instance and puts none in: the jars it put there earlier go, and
+/// what the player put there stays. For a version played with the player's own mods only.
+pub fn clear(game_dir: &Path, cache: &Path) -> Result<()> {
+	let mods_dir = game_dir.join("mods");
+	std::fs::create_dir_all(&mods_dir)?;
+	let lock = game_dir.join(LOCK);
+	let previous: Vec<String> = std::fs::read_to_string(&lock)
+		.ok()
+		.and_then(|t| serde_json::from_str(&t).ok())
+		.unwrap_or_default();
+	for old in previous.iter().filter(|f| safe_file_name(f)) {
+		let _ = std::fs::remove_file(mods_dir.join(old));
+	}
+	if lock.exists() {
+		std::fs::write(&lock, "[]")?;
+	}
+	if let Ok(entries) = std::fs::read_dir(cache) {
+		for entry in entries.flatten() {
+			if safe_file_name(&entry.file_name().to_string_lossy()) {
+				let _ = std::fs::remove_file(entry.path());
+			}
+		}
+	}
+	Ok(())
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn clearing_takes_out_only_what_the_launcher_put_in() {
+		let dir = std::env::temp_dir().join(format!("mistinn-pack-clear-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		let (mods, cache) = (dir.join("mods"), dir.join(".mistinn-mods"));
+		std::fs::create_dir_all(&mods).unwrap();
+		std::fs::create_dir_all(&cache).unwrap();
+		for name in ["sodium.jar", "jade.jar", "my-own.jar"] {
+			std::fs::write(mods.join(name), b"jar").unwrap();
+		}
+		std::fs::write(cache.join("sodium.jar"), b"jar").unwrap();
+		std::fs::write(dir.join(LOCK), r#"["sodium.jar", "jade.jar", "../my-own.jar"]"#).unwrap();
+		clear(&dir, &cache).unwrap();
+		assert!(!mods.join("sodium.jar").exists());
+		assert!(!mods.join("jade.jar").exists());
+		assert!(mods.join("my-own.jar").exists());
+		assert!(!cache.join("sodium.jar").exists());
+		assert_eq!(std::fs::read_to_string(dir.join(LOCK)).unwrap(), "[]");
+		// a second time, and in a folder the launcher never filled, it is nothing
+		clear(&dir, &cache).unwrap();
+		assert!(mods.join("my-own.jar").exists());
+		let _ = std::fs::remove_dir_all(&dir);
+	}
 
 	/// Against Modrinth itself (run with `cargo test -- --ignored`): the 26.3 set with shaders
 	/// must be one Fabric Loader will start, whatever was released today.
