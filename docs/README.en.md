@@ -71,6 +71,8 @@ Chosen after the popular Fabric performance packs (Fabulously Optimized and othe
 
 A mod with no file for the chosen version is skipped and noted in the game log. The launcher only manages the mods it put there; files you put in `mods` yourself are never removed.
 
+To play another version with a set of mods of your own, turn off “霧宿以外的版本，自動裝上效能與地圖模組” in the advanced settings: those versions then get Fabric alone, and the mods the launcher put there earlier are taken out. “開啟模組資料夾” in the menu opens the `mods` folder of the version chosen.
+
 ## Rust Anchor Kit
 
 The launcher's own small mod (`anchorkit-<version>.jar`), built into the launcher: one file for both the gilded and the frostsilver edition, put in whenever you play Mistinn: Exile. It fixes only the rough edges of the game itself, and does nothing the mods above already do:

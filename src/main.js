@@ -156,10 +156,18 @@ function drawFace(canvas, dataUrl) {
 	img.src = dataUrl;
 }
 
+/** What a version other than 霧宿's is played with: the launcher's set of mods, or only the player's own. */
+function renderVersionNote() {
+	$("version-note-text").textContent = state.advanced.auto_mods
+		? "此版本沒有支援《霧宿：追放》。會以一般模式遊玩，並加入小地圖、世界地圖等模組。"
+		: "此版本沒有支援《霧宿：追放》。只裝 Fabric，模組用你自己放進模組資料夾的。";
+}
+
 /** Shows the note that a version other than 霧宿's plays without the mod, and the version's play time and backups. */
 function onVersionChange() {
 	const v = $("version").value;
 	$("version-note").hidden = v === state.mistinn_version;
+	renderVersionNote();
 	loadInstance();
 }
 
@@ -271,6 +279,8 @@ function renderAdvanced() {
 	$("adv-backups").checked = a.backups;
 	$("adv-quiet-background").checked = a.quiet_background;
 	$("adv-quiet-prompts").checked = a.quiet_prompts;
+	$("adv-auto-mods").checked = a.auto_mods;
+	renderVersionNote();
 }
 
 /** Saves the advanced settings form; the Rust side checks it and answers with what it kept. */
@@ -298,6 +308,7 @@ function advancedFromForm() {
 		backups: $("adv-backups").checked,
 		quiet_background: $("adv-quiet-background").checked,
 		quiet_prompts: $("adv-quiet-prompts").checked,
+		auto_mods: $("adv-auto-mods").checked,
 	};
 }
 
@@ -695,7 +706,15 @@ async function main() {
 	$("crash-close").addEventListener("click", () => ($("crash").hidden = true));
 	$("adv-save").addEventListener("click", () => saveAdvanced(advancedFromForm()));
 	$("adv-reset").addEventListener("click", () =>
-		saveAdvanced({ memory_mb: null, jvm_args: "", java_path: "", backups: true, quiet_background: true, quiet_prompts: true }),
+		saveAdvanced({
+			memory_mb: null,
+			jvm_args: "",
+			java_path: "",
+			backups: true,
+			quiet_background: true,
+			quiet_prompts: true,
+			auto_mods: true,
+		}),
 	);
 	$("presets").addEventListener("click", renderAdvanced);
 	$("news-toggle").addEventListener("click", () => setNewsOpen($("news-body").hidden));
@@ -755,7 +774,15 @@ function mockInvoke(command) {
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
 			mod_version: "0.1.14",
-			advanced: { memory_mb: null, jvm_args: "", java_path: "", backups: true, quiet_background: true, quiet_prompts: true },
+			advanced: {
+				memory_mb: null,
+				jvm_args: "",
+				java_path: "",
+				backups: true,
+				quiet_background: true,
+				quiet_prompts: true,
+				auto_mods: true,
+			},
 			max_memory_mb: 14848,
 		},
 		instance_info: {
