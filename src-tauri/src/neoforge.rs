@@ -181,16 +181,60 @@ pub fn install_mod(jar: &Path, game_dir: &Path) -> Result<()> {
 /// less thing on the graphics card at start, the game's own loading screen showing instead. Kept in
 /// the instance's `config/fml.toml`, which `NeoForge` reads and keeps the setting of.
 pub fn no_early_window(game_dir: &Path) -> Result<()> {
-	let config = game_dir.join("config");
-	std::fs::create_dir_all(&config)?;
-	let file = config.join("fml.toml");
-	let text = std::fs::read_to_string(&file).unwrap_or_default();
+	set_line(&game_dir.join("config").join("fml.toml"), "earlyWindowControl", "false")
+}
+
+/// Turns off the screen `NeoForge` puts before the title when a mod loaded with a warning. The relay
+/// mod loads with one (a property of its description `NeoForge` has renamed), which is nothing a
+/// player can do anything about; a mod that fails to load is still shown. Kept in the instance's
+/// `config/neoforge-client.toml`, where `NeoForge` fills in whatever else is missing.
+pub fn no_load_warnings(game_dir: &Path) -> Result<()> {
+	set_line(&game_dir.join("config").join("neoforge-client.toml"), "showLoadWarnings", "false")
+}
+
+/// Sets `key = value` in a flat TOML file, leaving its other lines as they are.
+fn set_line(file: &Path, key: &str, value: &str) -> Result<()> {
+	if let Some(dir) = file.parent() {
+		std::fs::create_dir_all(dir)?;
+	}
+	let text = std::fs::read_to_string(file).unwrap_or_default();
 	let mut lines: Vec<String> = text
 		.lines()
-		.filter(|line| !line.trim_start().starts_with("earlyWindowControl"))
+		.filter(|line| line.trim_start().split('=').next().map(str::trim) != Some(key))
 		.map(String::from)
 		.collect();
-	lines.push("earlyWindowControl = false".to_string());
-	std::fs::write(&file, lines.join("\n") + "\n")?;
+	lines.push(format!("{key} = {value}"));
+	std::fs::write(file, lines.join("\n") + "\n")?;
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_setting_is_set_once_and_the_rest_is_kept() {
+		let dir = std::env::temp_dir().join(format!("mistinn-neoforge-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(dir.join("config")).unwrap();
+		let file = dir.join("config").join("neoforge-client.toml");
+		std::fs::write(
+			&file,
+			"#a comment\nenhancedLighting = true\nshowLoadWarnings = true\nshowLoadWarningsToo = 1\n",
+		)
+		.unwrap();
+		no_load_warnings(&dir).unwrap();
+		no_load_warnings(&dir).unwrap();
+		let text = std::fs::read_to_string(&file).unwrap();
+		assert_eq!(
+			text,
+			"#a comment\nenhancedLighting = true\nshowLoadWarningsToo = 1\nshowLoadWarnings = false\n"
+		);
+		no_early_window(&dir).unwrap();
+		assert_eq!(
+			std::fs::read_to_string(dir.join("config").join("fml.toml")).unwrap(),
+			"earlyWindowControl = false\n"
+		);
+		let _ = std::fs::remove_dir_all(&dir);
+	}
 }
