@@ -4,7 +4,8 @@ name: Release
 # publishes it as a GitHub Release tagged v<launcher>-mod.<mod>. A new mod release therefore reaches the launcher by
 # itself: this checks every five minutes, can be run by hand, and runs at once when the mod repository
 # says it has released (a repository_dispatch, which needs a token on that side). When the
-# release for this launcher and this mod already exists, nothing is built. Before building, every check a pull
+# release for this launcher and this mod already exists, nothing is built; nor is anything built until the frostsilver
+# edition has released that mod version too, since the launcher fetches its JAR by that version. Before building, every check a pull
 # request must pass runs again (ci.yml, the launcher's window opened included); after building, the very exe being
 # released opens its window once, and the mod built into it must be the one the tag names. Anything failing stops the
 # release: nothing broken is published.
@@ -25,6 +26,8 @@ concurrency:
 
 env:
   MOD_REPO: keeiv/mistinn-exile
+  # the frostsilver edition's releases: the launcher fetches the JAR of the same version from there
+  FROSTSILVER_REPO: keeiv/mistinn-exile-neoforge
 
 jobs:
   plan:
@@ -57,6 +60,10 @@ jobs:
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             build=false
             echo "$tag is already out"
+          elif ! gh release view "v$mod" --repo "$FROSTSILVER_REPO" > /dev/null 2>&1; then
+            # a launcher carrying a version the frostsilver edition has not released cannot start that edition at all
+            build=false
+            echo "::notice::The mod released v$mod, the frostsilver edition has not yet. $tag waits for it: a launcher that can only start one of its two editions is half a launcher. This check comes round again in five minutes."
           else
             build=true
             echo "building $tag"
