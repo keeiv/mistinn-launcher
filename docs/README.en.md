@@ -53,7 +53,7 @@ The launcher reads your memory, CPU threads and graphics card (dedicated video m
 | View distance (weak/mid/strong) | 6 / 8 / 10              | 8 / 12 / 14             | 12 / 16 / 24                                                        |
 | Graphics                        | Fast                    | Fancy                   | Fabulous (Fancy on weak cards)                                      |
 | Particles, clouds               | minimal, off            | decreased, fast         | all, fancy                                                          |
-| Shaders                         | off                     | off                     | Iris and Complementary Reimagined with 6 GB of video memory or more |
+| Shaders                         | off                     | off                     | Iris and the Meridian shader pack with 6 GB of video memory or more |
 
 - At least 3 GB is left to the system, and the game gets at least 2 GB.
 - Simulation distance is capped by the number of CPU threads.
@@ -65,7 +65,7 @@ The launcher reads your memory, CPU threads and graphics card (dedicated video m
 Chosen after the popular Fabric performance packs (Fabulously Optimized and others). Each launch fetches the files for the chosen version from Modrinth and checks them by SHA-1.
 
 - **Always**: Fabric API, Sodium, Sodium Extra, Reese's Sodium Options, Lithium, FerriteCore, ImmediatelyFast, EntityCulling, Dynamic FPS, More Culling, AppleSkin, Mod Menu.
-- **Ultra (strong cards)**: Iris and the Complementary Reimagined shader pack.
+- **Ultra (strong cards)**: Iris and the [Meridian](https://github.com/keeiv/meridian-shaders) shader pack. The pack comes from its own releases and is checked against the SHA-256 GitHub records for it.
 - **Other versions (plain play)**: Xaero's Minimap, Xaero's World Map, Jade and Mouse Tweaks as well.
 - **Mistinn: Exile (26.3)**: no extra minimap or inventory mods, since the mod has its own minimap and grid inventory; and [e4mc](https://modrinth.com/mod/e4mc) (MIT licence), so playing with friends needs no router setup.
 
@@ -165,4 +165,5 @@ Self-test: `mistinn-launcher.exe --selftest <version> <smooth|normal|ultra> <pla
 
 - Pixel font: [Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font), SIL Open Font License 1.1 (`src/assets/fonts/Fusion-Pixel-LICENSE.txt`).
 - The mods are published on Modrinth by their authors; the launcher only downloads them on the player's computer and does not redistribute them.
+- Shader pack: [Meridian](https://github.com/keeiv/meridian-shaders), AGPL-3.0-only. It is a work of its own, not part of Mistinn: Exile, and carries a fit for the mod.
 - The launcher is licensed under the [GNU AGPL-3.0](../LICENSE), like the Mistinn: Exile mod.

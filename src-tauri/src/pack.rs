@@ -44,10 +44,8 @@ const PLAIN_EXTRAS: &[&str] = &["xaeros-minimap", "xaeros-world-map", "jade", "m
 /// The relay that opens a 霧宿 room to friends anywhere (e4mc, MIT): the room's invite carries the
 /// address it hands out, so nobody has to forward a port.
 const RELAY_MOD: &str = "e4mc";
-/// The mod that runs shader packs.
+/// The mod that runs shader packs. The pack itself is Meridian, from its own releases ([`crate::shaderpack`]).
 const SHADER_MOD: &str = "iris";
-/// The shader pack used on the strongest graphics cards.
-const SHADER_PACK: &str = "complementary-reimagined";
 
 /// A mod or pack chosen for a version: which build, and where to get it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,7 +62,7 @@ pub struct Resolved {
 #[derive(Debug, Clone, Serialize)]
 pub struct Plan {
 	pub mods: Vec<Resolved>,
-	pub shader: Option<Resolved>,
+	pub shader: Option<crate::shaderpack::Offer>,
 	/// Mods in the list that have no build for this version.
 	pub missing: Vec<String>,
 	/// Mods stepped back to an older build so the set loads, and why.
@@ -217,10 +215,7 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		.map(|c| resolved(&c.slug, &c.options[c.at].0, &c.options[c.at].1))
 		.collect();
 	let shader = if settings.shaders {
-		latest(SHADER_PACK, game_version, "iris")
-			.await?
-			.map(|(v, f)| resolved(SHADER_PACK, &v, &f))
-			.filter(|r| safe_file_name(&r.file))
+		crate::shaderpack::latest().await.filter(|offer| safe_file_name(&offer.file))
 	} else {
 		None
 	};
@@ -357,7 +352,7 @@ pub async fn install(
 	for old in previous.iter().filter(|f| !now.contains(f) && safe_file_name(f)) {
 		let _ = std::fs::remove_file(mods_dir.join(old));
 	}
-	let mut downloads: Vec<Download> = plan
+	let downloads: Vec<Download> = plan
 		.mods
 		.iter()
 		.map(|m| Download {
@@ -366,14 +361,14 @@ pub async fn install(
 			sha1: m.sha1.clone(),
 		})
 		.collect();
-	if let Some(shader) = &plan.shader {
-		downloads.push(Download {
-			url: shader.url.clone(),
-			path: game_dir.join("shaderpacks").join(&shader.file),
-			sha1: shader.sha1.clone(),
-		});
-	}
 	net::fetch_all(downloads, progress).await?;
+	// the shader pack comes from its own releases; without it the game still starts, with shaders off
+	let mut shader = plan.shader.as_ref();
+	if let Some(offered) = shader {
+		if crate::shaderpack::install(offered, &game_dir.join("shaderpacks")).await.is_err() {
+			shader = None;
+		}
+	}
 	std::fs::write(&lock, serde_json::to_string_pretty(&now)?)?;
 	// the check's cache keeps only the builds now in use
 	if let Ok(entries) = std::fs::read_dir(cache) {
@@ -388,7 +383,7 @@ pub async fn install(
 	// Iris, shaders on with the downloaded pack, or off
 	if plan.mods.iter().any(|m| m.slug == SHADER_MOD) || game_dir.join("config/iris.properties").exists() {
 		let mut text = String::from("# managed by Mistinn Launcher\n");
-		match &plan.shader {
+		match shader {
 			Some(pack) => {
 				let _ = write!(text, "enableShaders=true\nshaderPack={}\n", pack.file);
 			}
@@ -531,7 +526,7 @@ mod tests {
 	#[test]
 	fn only_plain_jar_and_zip_names_are_safe() {
 		assert!(safe_file_name("sodium-fabric-0.9.2+mc26.3.jar"));
-		assert!(safe_file_name("ComplementaryReimagined_r5.9.3.zip"));
+		assert!(safe_file_name("Meridian-0.1.0.zip"));
 		for bad in [
 			"../evil.jar",
 			"..\\evil.jar",
