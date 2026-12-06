@@ -400,6 +400,41 @@ pub async fn install(
 	Ok(())
 }
 
+/// Puts the relay mod into an instance that gets none of the launcher's other mods (the frostsilver
+/// edition's): its newest build for `loader`, and the build this launcher put there before taken out
+/// once it is another. Returns the file's name, or `None` when Modrinth has no build to offer or
+/// cannot be reached, in which case whatever is there stays.
+pub async fn install_relay(game_version: &str, loader: &str, game_dir: &Path) -> Result<Option<String>> {
+	let Some((version, file)) = latest(RELAY_MOD, game_version, loader).await? else {
+		return Ok(None);
+	};
+	let relay = resolved(RELAY_MOD, &version, &file);
+	if !safe_file_name(&relay.file) || relay.url.is_empty() {
+		return Ok(None);
+	}
+	let mods_dir = game_dir.join("mods");
+	std::fs::create_dir_all(&mods_dir)?;
+	let lock = game_dir.join(LOCK);
+	let previous: Vec<String> = std::fs::read_to_string(&lock)
+		.ok()
+		.and_then(|t| serde_json::from_str(&t).ok())
+		.unwrap_or_default();
+	for old in previous.iter().filter(|f| **f != relay.file && safe_file_name(f)) {
+		let _ = std::fs::remove_file(mods_dir.join(old));
+	}
+	net::fetch_all(
+		vec![Download {
+			url: relay.url.clone(),
+			path: mods_dir.join(&relay.file),
+			sha1: relay.sha1.clone(),
+		}],
+		|_, _| {},
+	)
+	.await?;
+	std::fs::write(&lock, serde_json::to_string_pretty(&[&relay.file])?)?;
+	Ok(Some(relay.file))
+}
+
 /// Takes the launcher's own mods out of an instance and puts none in: the jars it put there earlier go, and
 /// what the player put there stays. For a version played with the player's own mods only.
 pub fn clear(game_dir: &Path, cache: &Path) -> Result<()> {

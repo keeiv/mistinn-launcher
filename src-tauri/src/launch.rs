@@ -198,6 +198,13 @@ pub async fn run(
 		neoforge::install_mod(&jar, &game_dir)?;
 		// Rust Anchor Kit goes beside it, straight into the mods folder
 		bundled::extract_kit(&game_dir.join("mods"))?;
+		// and the relay, so a frostsilver room can be reached from anywhere, as a gilded one can; without it
+		// the game still plays, and a room opens by direct address only
+		match pack::install_relay(id, "neoforge", &game_dir).await {
+			Ok(Some(file)) => log(format!("[launcher] relay for rooms: {file}")),
+			Ok(None) => log("[launcher] no relay build to fetch: rooms open by direct address only".to_string()),
+			Err(e) => log(format!("[launcher] relay not installed, rooms open by direct address only: {e:#}")),
+		}
 		neoforge::no_early_window(&game_dir)?;
 		stage("mods")(1, 1);
 	} else if loader_profile.is_some() {
