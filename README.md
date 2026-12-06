@@ -51,7 +51,7 @@
 | 視距（弱／中／強顯卡） | 6／8／10          | 8／12／14         | 12／16／24                                                  |
 | 畫質                   | 流暢              | 精緻              | 極致（弱顯卡改為精緻）                                      |
 | 粒子、雲               | 最少、關          | 減少、快速        | 全部、精緻                                                  |
-| 光影                   | 關                | 關                | 顯示記憶體 6 GB 以上時開啟 Iris 與 Complementary Reimagined |
+| 光影                   | 關                | 關                | 顯示記憶體 6 GB 以上時開啟 Iris 與子午線（Meridian）光影 |
 
 - 記憶體至少留 3 GB 給系統，遊戲至少 2 GB。
 - 模擬距離依 CPU 執行緒數設上限。
@@ -63,7 +63,7 @@
 依主流的 Fabric 優化包（Fabulously Optimized 等）挑選，每次啟動時都從 Modrinth 取得對應版本的檔案，並用 SHA-1 檢查。
 
 - **一律加入**：Fabric API、Sodium、Sodium Extra、Reese's Sodium Options、Lithium、FerriteCore、ImmediatelyFast、EntityCulling、Dynamic FPS、More Culling、AppleSkin、Mod Menu。
-- **超高（強顯卡）**：Iris 與 Complementary Reimagined 光影包。
+- **超高（強顯卡）**：Iris 與[子午線（Meridian）](https://github.com/keeiv/meridian-shaders)光影包。光影包從它自己的 Release 取得，並用 GitHub 記錄的 SHA-256 檢查。
 - **其他版本（一般遊玩）**：再加上 Xaero 小地圖、Xaero 世界地圖、Jade、Mouse Tweaks。
 - **霧宿：追放（26.3）**：不另外加小地圖和背包類模組，因為本模組已經內建小地圖和格子背包；另外加上 [e4mc](https://modrinth.com/mod/e4mc)（MIT 授權），讓好友連機不用設定路由器。
 
@@ -163,4 +163,5 @@
 
 - 像素字型：[Fusion Pixel Font](https://github.com/TakWolf/fusion-pixel-font)，SIL Open Font License 1.1（`src/assets/fonts/Fusion-Pixel-LICENSE.txt`）。
 - 模組由 Modrinth 上的原作者發佈，啟動器只在玩家電腦上下載，不重新散佈。
+- 光影包：[子午線（Meridian）](https://github.com/keeiv/meridian-shaders)，AGPL-3.0-only。它是獨立的作品，不屬於《霧宿：追放》，另外為這個模組做了適配。
 - 啟動器以 [GNU AGPL-3.0](LICENSE) 授權，與《霧宿：追放》模組相同。
