@@ -362,12 +362,17 @@ pub async fn install(
 		})
 		.collect();
 	net::fetch_all(downloads, progress).await?;
-	// the shader pack comes from its own releases; without it the game still starts, with shaders off
-	let mut shader = plan.shader.as_ref();
-	if let Some(offered) = shader {
-		if crate::shaderpack::install(offered, &game_dir.join("shaderpacks")).await.is_err() {
-			shader = None;
+	// the shader pack comes from its own releases; when the latest cannot be had (no network, GitHub
+	// not answering) the one already there is kept, and with none the game still starts, shaders off
+	let packs = game_dir.join("shaderpacks");
+	let mut shader: Option<String> = None;
+	if let Some(offered) = &plan.shader {
+		if crate::shaderpack::install(offered, &packs).await.is_ok() {
+			shader = Some(offered.file.clone());
 		}
+	}
+	if shader.is_none() && plan.mods.iter().any(|m| m.slug == SHADER_MOD) {
+		shader = crate::shaderpack::kept(&packs);
 	}
 	std::fs::write(&lock, serde_json::to_string_pretty(&now)?)?;
 	// the check's cache keeps only the builds now in use
@@ -385,7 +390,7 @@ pub async fn install(
 		let mut text = String::from("# managed by Mistinn Launcher\n");
 		match shader {
 			Some(pack) => {
-				let _ = write!(text, "enableShaders=true\nshaderPack={}\n", pack.file);
+				let _ = write!(text, "enableShaders=true\nshaderPack={pack}\n");
 			}
 			None => text.push_str("enableShaders=false\n"),
 		}

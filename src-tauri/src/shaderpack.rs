@@ -102,6 +102,30 @@ pub async fn latest() -> Option<Offer> {
 	offer(&release)
 }
 
+/// The version in a pack's file name, `Meridian-X.Y.Z.zip`, as numbers.
+fn version_of(name: &str) -> Option<[u32; 3]> {
+	let version = name.strip_prefix("Meridian-")?.strip_suffix(".zip")?;
+	if !plain_version(version) {
+		return None;
+	}
+	let mut parts = version.split('.').map(|p| p.parse::<u32>().ok());
+	Some([parts.next()??, parts.next()??, parts.next()??])
+}
+
+/// The newest Meridian pack already in `folder`, for when the latest release cannot be learned.
+pub fn kept(folder: &Path) -> Option<String> {
+	std::fs::read_dir(folder)
+		.ok()?
+		.flatten()
+		.filter(|entry| entry.metadata().is_ok_and(|m| m.is_file() && m.len() > 0 && m.len() <= MAX_SIZE))
+		.filter_map(|entry| {
+			let name = entry.file_name().to_string_lossy().to_string();
+			version_of(&name).map(|version| (version, name))
+		})
+		.max()
+		.map(|(_, name)| name)
+}
+
 /// Whether the file at `path` is the one `offered`.
 fn matches(path: &Path, offered: &Offer) -> bool {
 	std::fs::read(path).is_ok_and(|bytes| hex::encode(Sha256::digest(&bytes)) == offered.sha256)
@@ -216,6 +240,39 @@ mod tests {
 			);
 			assert_eq!(offer(&odd), None, "{tag}");
 		}
+	}
+
+	#[test]
+	fn the_newest_pack_on_disk_is_the_one_kept() {
+		let dir = std::env::temp_dir().join(format!("mistinn-shaderpack-kept-{}", std::process::id()));
+		std::fs::create_dir_all(&dir).unwrap();
+		assert_eq!(kept(&dir), None);
+		for name in [
+			"Meridian-0.1.0.zip",
+			"Meridian-0.10.0.zip",
+			"Meridian-0.9.3.zip",
+			"Other-9.9.9.zip",
+			"Meridian-x.zip",
+		] {
+			std::fs::write(dir.join(name), b"pack").unwrap();
+		}
+		std::fs::write(dir.join("Meridian-1.0.0.zip"), b"").unwrap();
+		assert_eq!(kept(&dir), Some("Meridian-0.10.0.zip".to_string()));
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	/// Against GitHub itself (run with `cargo test -- --ignored`): the latest release is offered and
+	/// arrives whole.
+	#[tokio::test]
+	#[ignore = "reaches GitHub over the network"]
+	async fn the_latest_release_is_offered_and_arrives_whole() {
+		let offered = latest().await.expect("a release that is offered");
+		println!("{} {}", offered.file, offered.sha256);
+		let dir = std::env::temp_dir().join(format!("mistinn-shaderpack-live-{}", std::process::id()));
+		install(&offered, &dir).await.unwrap();
+		assert!(matches(&dir.join(&offered.file), &offered));
+		assert_eq!(kept(&dir), Some(offered.file.clone()));
+		let _ = std::fs::remove_dir_all(&dir);
 	}
 
 	#[test]
