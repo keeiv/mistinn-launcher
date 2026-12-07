@@ -7,17 +7,17 @@
 //!
 //! The newest build of each is taken unless the set would not load: a mod can refuse another's
 //! build (Sodium 0.9.3 refused every Iris out for 26.3 the day it came out). The jars say so in
-//! their `fabric.mod.json`; [`settle`] reads them and steps the mod in conflict back a build.
+//! their `fabric.mod.json`; [`settle`] reads them and searches combinations of alternative builds.
 
 #[path = "compat.rs"]
 mod compat;
 
 use crate::net::{self, Download};
 use crate::presets::Settings;
-use anyhow::Result;
+use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -209,7 +209,7 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 			at: 0,
 		});
 	}
-	let notes = settle(&mut choices, cache, bundled).await;
+	let notes = settle(&mut choices, cache, bundled).await?;
 	let mut mods: Vec<Resolved> = choices
 		.iter()
 		.map(|c| resolved(&c.slug, &c.options[c.at].0, &c.options[c.at].1))
@@ -247,71 +247,74 @@ async fn jar(cache: &Path, file: &Value) -> Option<Vec<u8>> {
 	std::fs::read(&path).ok()
 }
 
-/// Steps mods back a build at a time until no mod in the set breaks another's build or needs
-/// another build than the one taken. The mod doing the breaking (or the needing) goes back
-/// first; if it has no older build, the other does. Gives up after a few rounds and leaves a note.
-async fn settle(choices: &mut [Choice], cache: &Path, bundled: &[std::path::PathBuf]) -> Vec<String> {
-	let mut notes = vec![];
+/// Tries changing either side of a conflict, starting with combinations that move the fewest
+/// steps down the candidate lists. Only returns a selection after it has passed the check.
+async fn settle(choices: &mut [Choice], cache: &Path, bundled: &[std::path::PathBuf]) -> Result<Vec<String>> {
 	let fixed: Vec<compat::Manifest> = bundled
 		.iter()
 		.filter_map(|p| std::fs::read(p).ok())
 		.filter_map(|b| compat::manifest(&b))
 		.collect();
-	for _ in 0..12 {
-		let mut set: Vec<compat::Manifest> = vec![];
-		let mut owner: Vec<Option<usize>> = vec![];
-		for (i, choice) in choices.iter().enumerate() {
-			if let Some(manifest) = jar(cache, &choice.options[choice.at].1).await.and_then(|b| compat::manifest(&b)) {
-				set.push(manifest);
-				owner.push(Some(i));
+	let initial = vec![0; choices.len()];
+	let mut pending = VecDeque::from([initial.clone()]);
+	let mut seen = HashSet::from([initial]);
+	let mut manifests = HashMap::new();
+	let mut first_conflict = String::new();
+	let mut unreadable = None;
+	// Reuse each checked jar and cap the search so a broken catalogue cannot keep a launch waiting indefinitely
+	for _ in 0..512 {
+		let Some(selected) = pending.pop_front() else { break };
+		let mut set = fixed.clone();
+		let mut owner = vec![None; fixed.len()];
+		let mut unchecked = None;
+		for (i, (&at, choice)) in selected.iter().zip(choices.iter()).enumerate() {
+			let file = &choice.options[at].1;
+			if let std::collections::hash_map::Entry::Vacant(entry) = manifests.entry((i, at)) {
+				entry.insert(jar(cache, file).await.and_then(|b| compat::manifest(&b)));
 			}
-		}
-		for manifest in &fixed {
+			let Some(manifest) = &manifests[&(i, at)] else {
+				unreadable.get_or_insert_with(|| file["filename"].as_str().unwrap_or(&choice.slug).to_string());
+				unchecked = Some(i);
+				break;
+			};
 			set.push(manifest.clone());
-			owner.push(None);
+			owner.push(Some(i));
 		}
-		let found = compat::conflicts(&set);
-		if found.is_empty() {
-			return notes;
-		}
-		let mut stepped = false;
-		for conflict in &found {
+		let alternatives = if let Some(i) = unchecked {
+			[Some(i), None]
+		} else if let Some(conflict) = compat::conflicts(&set).first() {
 			let (first, second) = match *conflict {
 				compat::Conflict::Breaks { r#mod, other } | compat::Conflict::Needs { r#mod, other } => (r#mod, other),
 			};
-			for who in [first, second] {
-				if let Some(i) = owner[who] {
-					let choice = &mut choices[i];
-					if choice.at + 1 < choice.options.len() {
-						let from = set[who].version.clone();
-						choice.at += 1;
-						let to = choice.options[choice.at]
-							.0
-							.get("version_number")
-							.and_then(|n| n.as_str())
-							.unwrap_or_default()
-							.to_string();
-						notes.push(format!(
-							"{} {from} does not load with {} {}: using {to}",
-							set[who].id,
-							set[if who == first { second } else { first }].id,
-							set[if who == first { second } else { first }].version
-						));
-						stepped = true;
-						break;
-					}
+			if first_conflict.is_empty() {
+				let (a, b) = (&set[first], &set[second]);
+				first_conflict = format!("{} {} / {} {}", a.id, a.version, b.id, b.version);
+			}
+			// This pair still conflicts if neither of its builds changes
+			[owner[first], owner[second]]
+		} else {
+			let mut notes = vec![];
+			for (i, (choice, at)) in choices.iter_mut().zip(selected).enumerate() {
+				choice.at = at;
+				if at > 0 {
+					let manifest = &set[fixed.len() + i];
+					notes.push(format!("using {} {} for mod compatibility", manifest.id, manifest.version));
 				}
 			}
-			if stepped {
-				break;
+			return Ok(notes);
+		};
+		for i in alternatives.into_iter().flatten() {
+			let mut next = selected.clone();
+			next[i] += 1;
+			if next[i] < choices[i].options.len() && seen.insert(next.clone()) {
+				pending.push_back(next);
 			}
 		}
-		if !stepped {
-			notes.push(format!("could not settle a conflict: {found:?}"));
-			return notes;
-		}
 	}
-	notes
+	if let Some(file) = unreadable {
+		bail!("在搜尋範圍內找不到相容的 Fabric 模組組合。無法驗證模組檔案：{file}");
+	}
+	bail!("在搜尋範圍內找不到相容的 Fabric 模組組合。發現版本衝突：{first_conflict}");
 }
 
 /// The file in an instance that lists the mods the launcher put there.
@@ -464,6 +467,95 @@ pub fn clear(game_dir: &Path, cache: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use serde_json::json;
+
+	/// A project's candidate jars, in the same order as the Modrinth lookup.
+	fn cached_choices(cache: &Path, slug: &str, versions: &[(&str, Value)]) -> Choice {
+		let options = versions
+			.iter()
+			.map(|(version, depends)| {
+				let name = format!("{slug}-{version}.jar");
+				let mut jar = zip::ZipWriter::new(std::fs::File::create(cache.join(&name)).unwrap());
+				jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+				serde_json::to_writer(&mut jar, &json!({"id": slug, "version": version, "depends": depends})).unwrap();
+				jar.finish().unwrap();
+				(json!({"version_number": version}), json!({"filename": name, "url": ""}))
+			})
+			.collect();
+		Choice {
+			slug: slug.into(),
+			options,
+			at: 0,
+		}
+	}
+
+	#[tokio::test]
+	async fn both_sodium_addons_can_keep_their_newest_build() {
+		let cache = std::env::temp_dir().join(format!("mistinn-sodium-set-{}", std::process::id()));
+		std::fs::create_dir_all(&cache).unwrap();
+		let mut choices = [
+			cached_choices(
+				&cache,
+				"reeses-sodium-options",
+				&[
+					("2.2.6", json!({"sodium": "=0.9.3+mc26.3"})),
+					("2.2.5", json!({"sodium": "=0.9.2+mc26.3"})),
+				],
+			),
+			cached_choices(
+				&cache,
+				"sodium-extra",
+				&[
+					("0.9.6", json!({"sodium": "0.9.3+mc26.3"})),
+					("0.9.5", json!({"sodium": "0.9.2+mc26.3"})),
+				],
+			),
+			cached_choices(
+				&cache,
+				"sodium",
+				&[
+					("0.9.4+mc26.3", json!({})),
+					("0.9.3+mc26.3", json!({})),
+					("0.9.2+mc26.3", json!({})),
+				],
+			),
+		];
+		settle(&mut choices, &cache, &[]).await.unwrap();
+		assert_eq!(choices.map(|choice| choice.at), [0, 0, 1]);
+	}
+
+	#[tokio::test]
+	async fn an_unresolvable_conflict_does_not_produce_an_install_plan() {
+		let cache = std::env::temp_dir().join(format!("mistinn-conflicting-set-{}", std::process::id()));
+		std::fs::create_dir_all(&cache).unwrap();
+		let mut choices = [
+			cached_choices(&cache, "sodium-extra", &[("0.9.6", json!({"sodium": "0.9.3+mc26.3"}))]),
+			cached_choices(&cache, "sodium", &[("0.9.2+mc26.3", json!({}))]),
+		];
+		let error = settle(&mut choices, &cache, &[]).await.unwrap_err().to_string();
+		assert!(error.contains("sodium-extra 0.9.6 / sodium 0.9.2+mc26.3"), "{error}");
+	}
+
+	#[tokio::test]
+	async fn an_unreadable_candidate_does_not_hide_a_conflict() {
+		let cache = std::env::temp_dir().join(format!("mistinn-unreadable-set-{}", std::process::id()));
+		std::fs::create_dir_all(&cache).unwrap();
+		let mut choices = [
+			cached_choices(
+				&cache,
+				"sodium-extra",
+				&[
+					("0.9.6", json!({"sodium": "0.9.2"})),
+					("0.9.5", json!({"sodium": "0.9.2"})),
+					("0.9.4", json!({"sodium": "0.9.3"})),
+				],
+			),
+			cached_choices(&cache, "sodium", &[("0.9.3", json!({})), ("0.9.2", json!({}))]),
+		];
+		std::fs::write(cache.join("sodium-0.9.2.jar"), b"broken jar").unwrap();
+		settle(&mut choices, &cache, &[]).await.unwrap();
+		assert_eq!(choices.map(|choice| choice.at), [2, 0]);
+	}
 
 	#[test]
 	fn clearing_takes_out_only_what_the_launcher_put_in() {
@@ -517,7 +609,6 @@ mod tests {
 		for m in &plan.mods {
 			println!("{} {}", m.slug, m.version);
 		}
-		assert!(!plan.notes.iter().any(|n| n.starts_with("could not settle")), "{:?}", plan.notes);
 		let set: Vec<compat::Manifest> = plan
 			.mods
 			.iter()
