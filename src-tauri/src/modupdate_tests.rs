@@ -123,6 +123,35 @@ fn a_frostsilver_jar_must_fit_this_game_and_this_neoforge() {
 	assert!(unplayable(&frost_jar("9.9.9", "[26.3,26.4)", "[26.3,)"), Edition::Frostsilver, &version).is_some());
 }
 
+/// 森語 has no built-in copy: its first release is offered, its jar must be itself, and a fetched one is kept.
+#[test]
+fn woodland_comes_from_its_releases_alone() {
+	let first = offer(
+		&release(Edition::Woodland, "0.1.0", Some(DIGEST)),
+		Edition::Woodland,
+		floor(Edition::Woodland),
+	)
+	.unwrap();
+	assert_eq!(
+		first.url,
+		"https://github.com/keeiv/mistinn-woodland/releases/download/v0.1.0/woodland-0.1.0.jar"
+	);
+	let jar = jar_with(
+		"fabric.mod.json",
+		r#"{"id": "woodland", "version": "0.1.0", "depends": {"minecraft": "~26.3"}}"#,
+	);
+	assert_eq!(unplayable(&jar, Edition::Woodland, "0.1.0"), None);
+	assert!(unplayable(&jar, Edition::Gilded, "0.1.0").is_some());
+	assert!(unplayable(&gilded_jar("0.1.0", "~26.3"), Edition::Woodland, "0.1.0").is_some());
+	let dir = std::env::temp_dir().join(format!("mistinn-woodland-{}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&dir);
+	std::fs::create_dir_all(&dir).unwrap();
+	std::fs::write(dir.join("woodland-0.1.0.jar"), b"x").unwrap();
+	drop_caught_up(&dir, Edition::Woodland);
+	assert_eq!(newest_in(&dir, Edition::Woodland).unwrap().version, "0.1.0");
+	std::fs::remove_dir_all(&dir).unwrap();
+}
+
 /// `NeoForge` versions compare number by number, and 26.3 is followed by 26.4.
 #[test]
 fn neoforge_versions_compare_number_by_number() {

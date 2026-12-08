@@ -134,9 +134,10 @@ pub fn open_mods(version: String, edition: Option<Edition>) -> Result<(), String
 #[cfg(test)]
 mod tests {
 	#[test]
-	fn the_frostsilver_edition_reaches_its_own_folder() {
+	fn each_edition_reaches_its_own_folder() {
 		use crate::launch::{instance_of, Edition};
 		assert_eq!(instance_of("1.21.11", Some(Edition::Frostsilver)), "mistinn-frostsilver");
+		assert_eq!(instance_of("1.21.11", Some(Edition::Woodland)), "mistinn-woodland");
 		assert_eq!(instance_of("26.3", Some(Edition::Gilded)), "mistinn");
 		assert_eq!(instance_of("1.21.11", None), "play-1.21.11");
 	}

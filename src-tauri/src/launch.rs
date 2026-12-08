@@ -42,7 +42,7 @@ pub struct Progress {
 /// launcher.
 pub struct Request {
 	pub version: String,
-	/// Which edition of 霧宿 to play: the gilded (Fabric) one or the frostsilver (`NeoForge`) one.
+	/// What to play: the gilded (Fabric) or the frostsilver (`NeoForge`) edition of 霧宿：追放, or 霧宿：森語.
 	pub edition: Edition,
 	pub preset: Preset,
 	pub account: Account,
@@ -72,31 +72,24 @@ pub struct Outcome {
 	pub seconds: u64,
 }
 
-/// The two editions of 霧宿: 鎏金, gilded, on Fabric, and 霜銀, frostsilver, on `NeoForge`.
+/// What the rail offers: the two editions of 霧宿：追放 (鎏金, gilded, on Fabric, and 霜銀, frostsilver, on
+/// `NeoForge`), and 霧宿：森語, woodland, a work of its own on Fabric.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Edition {
 	#[default]
 	Gilded,
 	Frostsilver,
+	Woodland,
 }
 
-/// The folder an edition of a version plays in: the frostsilver edition keeps its own worlds apart
-/// from the gilded one's, the two editions saving differently.
-pub fn instance_for(version: &str, edition: Edition) -> String {
-	if edition == Edition::Frostsilver && version == MISTINN_VERSION {
-		"mistinn-frostsilver".to_string()
-	} else {
-		instance_id(version)
-	}
-}
-
-/// The folder a version of an edition plays in: the frostsilver edition always plays the 霧宿 version, whatever
-/// version the picker shows.
+/// The folder a version of an edition plays in: the frostsilver edition and 森語 always play the 霧宿 version, whatever
+/// version the picker shows, and each keeps its worlds apart from the gilded edition's.
 pub fn instance_of(version: &str, edition: Option<Edition>) -> String {
 	match edition.unwrap_or_default() {
-		Edition::Frostsilver => instance_for(MISTINN_VERSION, Edition::Frostsilver),
 		Edition::Gilded => instance_id(version),
+		Edition::Frostsilver => "mistinn-frostsilver".to_string(),
+		Edition::Woodland => "mistinn-woodland".to_string(),
 	}
 }
 
@@ -120,9 +113,13 @@ pub async fn run(
 	let id = &request.version;
 	let mistinn = id == MISTINN_VERSION;
 	let frost = request.edition == Edition::Frostsilver;
-	if frost && !mistinn {
-		anyhow::bail!("霧宿：追放-霜銀 plays on {MISTINN_VERSION} only");
+	let woodland = request.edition == Edition::Woodland;
+	if (frost || woodland) && !mistinn {
+		anyhow::bail!("{:?} plays on {MISTINN_VERSION} only", request.edition);
 	}
+	// what only 霧宿：追放 understands: invites, and a skin handed to the mod
+	let exile = mistinn && !woodland;
+	let instance = instance_of(id, Some(request.edition));
 	let stage = |name: &str| {
 		let report = report.clone();
 		let name = name.to_string();
@@ -177,9 +174,13 @@ pub async fn run(
 	let (asset_index, asset_downloads) = mojang::assets(&version).await?;
 	net::fetch_all(asset_downloads, stage("assets")).await?;
 
-	let game_dir = paths::instance(&instance_for(id, request.edition));
+	let game_dir = paths::instance(&instance);
 	std::fs::create_dir_all(&game_dir)?;
-	let settings = presets::settings(request.preset, hw);
+	let mut settings = presets::settings(request.preset, hw);
+	if woodland {
+		// the mist that closes the valley is drawn by the mod, and a shader pack draws its own over it
+		settings.shaders = false;
+	}
 	if frost {
 		// the frostsilver mod: its newest release this launcher can play, else the release of the
 		// version built in
@@ -213,6 +214,8 @@ pub async fn run(
 		// the gilded mod: a newer release's jar when one is out and plays here, else the built-in one
 		let mut bundled: Vec<PathBuf> = if !mistinn {
 			vec![]
+		} else if woodland {
+			vec![woodland_jar(&request, log.clone()).await?]
 		} else if !request.mod_updates {
 			request.bundled.clone()
 		} else if let Some(fetched) = modupdate::refresh(Edition::Gilded, log.clone()).await {
@@ -247,7 +250,7 @@ pub async fn run(
 	}
 	if request.advanced.backups {
 		stage("backup")(0, 1);
-		let instance = instance_for(id, request.edition);
+		let instance = instance.clone();
 		let dir = game_dir.clone();
 		match tokio::task::spawn_blocking(move || backup::create(&instance, &dir, false)).await? {
 			Ok(Some(made)) => log(format!("[launcher] worlds backed up: {} ({} bytes)", made.name, made.size)),
@@ -278,7 +281,7 @@ pub async fn run(
 	// an offline account's own skin: handed to the 霧宿 mod, which shows it to everyone in the
 	// world; on other versions a resource pack in place of the default skins
 	let mut skin_args: Vec<String> = vec![];
-	if mistinn {
+	if exile {
 		let mut skin = crate::skin::for_mod(&game_dir, &request.account)?;
 		if let Account::Microsoft { uuid, .. } = &request.account {
 			// a room asks nobody for an account, so the mod is handed what this one wears, to show the others
@@ -379,7 +382,7 @@ pub async fn run(
 		jvm.push(argument.clone());
 	}
 	jvm.extend(skin_args);
-	let invite = request.invite.as_ref().filter(|_| mistinn);
+	let invite = request.invite.as_ref().filter(|_| exile);
 	if let Some(invite) = invite {
 		jvm.push(format!("-Dmistinn.invite={}", invite.code));
 	}
@@ -426,7 +429,6 @@ pub async fn run(
 
 	stage("start")(1, 1);
 	let started = std::time::SystemTime::now();
-	let instance = instance_for(id, request.edition);
 	playtime::started(&instance, started.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()));
 	let mut command = tokio::process::Command::new(&java);
 	command
@@ -468,6 +470,18 @@ pub async fn run(
 		crash_report: report::crash_since(&game_dir, started),
 		seconds,
 	})
+}
+
+/// The 森語 mod to play. None is built into the launcher: it comes from its own releases, and the one fetched last plays
+/// when GitHub cannot be reached. A self-test plays the jar it was given.
+async fn woodland_jar(request: &Request, log: impl Fn(String)) -> Result<PathBuf> {
+	if !request.mod_updates {
+		return request.bundled.first().cloned().context("no 森語 jar was given");
+	}
+	modupdate::refresh(Edition::Woodland, log)
+		.await
+		.map(|fetched| fetched.path)
+		.context("拿不到《霧宿：森語》的模組。第一次出發需要連上 GitHub，請檢查網路後再試一次。")
 }
 
 /// The modern argument list of one kind ("jvm" or "game"), with rule-gated entries resolved.

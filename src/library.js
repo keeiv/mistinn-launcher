@@ -23,7 +23,7 @@ function where() {
 
 /** Whether the version the window shows is 霧宿's, whose worlds the kit records. */
 function mistinn() {
-	return ctx.edition() === "frostsilver" || ctx.version() === ctx.mistinnVersion();
+	return ctx.edition() !== "gilded" || ctx.version() === ctx.mistinnVersion();
 }
 
 // ── Worlds ────────────────────────────────────────────────────────────

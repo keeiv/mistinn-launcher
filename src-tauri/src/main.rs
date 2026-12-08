@@ -89,6 +89,8 @@ struct StateView {
 	launcher_version: &'static str,
 	/// The 霧宿 mod version the gilded edition plays: a newer release's when one was fetched.
 	mod_version: String,
+	/// The 霧宿：森語 version fetched last, or 0.0.0 when there is none yet.
+	woodland_version: String,
 	advanced: Advanced,
 	/// The most memory the advanced settings accept on this computer.
 	max_memory_mb: u64,
@@ -181,6 +183,7 @@ fn state(app: tauri::State<'_, AppState>) -> StateView {
 		mistinn_version: launch::MISTINN_VERSION,
 		launcher_version: env!("CARGO_PKG_VERSION"),
 		mod_version: modupdate::version(launch::Edition::Gilded),
+		woodland_version: modupdate::version(launch::Edition::Woodland),
 		advanced: settings::load(),
 		max_memory_mb: settings::max_memory_mb(app.hardware.ram_mb),
 	}
@@ -441,6 +444,9 @@ async fn play(
 	world: Option<String>,
 ) -> Result<PlayOutcome, String> {
 	let edition = edition.unwrap_or_default();
+	if edition == launch::Edition::Woodland && invite.is_some() {
+		return Err("邀請碼是《霧宿：追放》的。要加入森語的朋友，請在遊戲裡的多人遊戲輸入位址。".into());
+	}
 	let invite = match invite.as_deref() {
 		Some(code) => {
 			let found = invite::parse(code).ok_or("這不是完整的邀請碼，請跟房主再複製一次。")?;
@@ -632,9 +638,10 @@ fn export_report(app: tauri::State<'_, AppState>, version: String, edition: Opti
 		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
 		format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
 		format!(
-			"霧宿 mod: built in {MOD_VERSION}, gilded plays {}, frostsilver plays {}",
+			"霧宿 mod: built in {MOD_VERSION}, gilded plays {}, frostsilver plays {}, woodland plays {}",
 			modupdate::version(launch::Edition::Gilded),
-			modupdate::version(launch::Edition::Frostsilver)
+			modupdate::version(launch::Edition::Frostsilver),
+			modupdate::version(launch::Edition::Woodland)
 		),
 		format!("game version: {version} (instance {instance})"),
 		format!("system: {} {}", std::env::consts::OS, std::env::consts::ARCH),
@@ -719,17 +726,17 @@ async fn restore_backup(
 	result.map(|()| instance_info(version, edition))
 }
 
-/// The mod's latest releases for the news card; empty when GitHub cannot be reached.
+/// The latest releases of the mod an edition plays, for the news card; empty when GitHub cannot be reached.
 #[tauri::command]
-async fn mod_news() -> Vec<news::Item> {
-	news::fetch().await
+async fn mod_news(edition: Option<launch::Edition>) -> Vec<news::Item> {
+	news::fetch(edition.unwrap_or_default()).await
 }
 
-/// Opens one of the mod's release pages in the browser.
+/// Opens one of the mods' release pages in the browser.
 #[tauri::command]
 fn open_news(url: String) -> Result<(), String> {
 	if !news::is_release_page(&url) {
-		return Err("only the mod's release pages open from here".into());
+		return Err("only the mods' release pages open from here".into());
 	}
 	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
 		.arg(url)
@@ -814,6 +821,14 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 			},
 		)?;
 	}
+	// MISTINN_EDITION=frostsilver plays the frostsilver edition (NeoForge) instead, and woodland 霧宿：森語: the jar
+	// given, or without one its newest release
+	let edition = match std::env::var("MISTINN_EDITION").as_deref() {
+		Ok("frostsilver") => launch::Edition::Frostsilver,
+		Ok("woodland") => launch::Edition::Woodland,
+		_ => launch::Edition::Gilded,
+	};
+	let given = args.get(5).is_some_and(|a| a != "-");
 	let hw = hardware::detect();
 	println!("hardware: {hw:?}");
 	println!("settings: {:?}", presets::settings(preset, &hw));
@@ -821,16 +836,11 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 	let outcome = runtime.block_on(launch::run(
 		launch::Request {
 			version,
-			// MISTINN_EDITION=frostsilver plays the frostsilver edition (NeoForge) instead
-			edition: if std::env::var("MISTINN_EDITION").is_ok_and(|e| e == "frostsilver") {
-				launch::Edition::Frostsilver
-			} else {
-				launch::Edition::Gilded
-			},
+			edition,
 			preset,
 			account,
 			bundled,
-			mod_updates: false,
+			mod_updates: edition == launch::Edition::Woodland && !given,
 			invite: args.get(7).and_then(|code| invite::parse(code)),
 			world: None,
 			// the launcher's own choices only, whatever this computer's player has set
@@ -984,6 +994,11 @@ fn main() {
 	if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
 		tauri::async_runtime::spawn(async {
 			for edition in [launch::Edition::Gilded, launch::Edition::Frostsilver] {
+				modupdate::refresh(edition, |_| {}).await;
+			}
+			// 森語 is fetched once somebody has played it, not for everyone who opens the launcher
+			let edition = launch::Edition::Woodland;
+			if modupdate::cached(edition).is_some() {
 				modupdate::refresh(edition, |_| {}).await;
 			}
 		});

@@ -660,28 +660,16 @@ body[data-edition="frostsilver"] .news {
 	display: none;
 }
 
-/* 森語 is not out yet: its picture and a word about it, and nothing that starts or opens a game */
+/* 森語: its own news, or a word about it while there is none; invites are 追放's, and it plays one game version */
 .woodland-note {
 	border-color: rgba(143, 194, 168, 0.3);
 }
 body[data-edition="woodland"] .version-block,
-body[data-edition="woodland"] .news,
-body[data-edition="woodland"] .join,
-body[data-edition="woodland"] .continue,
-body[data-edition="woodland"] #more,
-body[data-edition="woodland"] #more-menu,
-body[data-edition="woodland"] .sheet {
+body[data-edition="woodland"] .join {
 	display: none;
 }
-body[data-edition="woodland"] .play:disabled {
-	opacity: 1;
-	cursor: default;
-	background: rgba(24, 44, 38, 0.88);
-	color: var(--accent-light);
-	box-shadow: inset 0 0 0 1px rgba(143, 194, 168, 0.45);
-}
-body[data-edition="woodland"] .play:disabled .play-mark {
-	opacity: 0.5;
+body[data-edition="woodland"] .news-thumb {
+	background-image: url("assets/bg_woodland.png");
 }
 
 /* ── Game settings: a card over the picture, opened from the gear or the menu ── */

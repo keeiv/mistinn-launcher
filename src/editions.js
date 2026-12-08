@@ -1,8 +1,8 @@
 /**
  * What the rail offers: the two editions of 霧宿：追放, 鎏金 (gilded, the Fabric build) and 霜銀
- * (frostsilver, the NeoForge build), and 霧宿：森語 (woodland), a work of its own that is not out
- * yet and so cannot be started. Choosing one sets body[data-edition], which changes the picture, the
- * accent and which controls show, and is remembered in this browser. Over the picture, its lights
+ * (frostsilver, the NeoForge build), and 霧宿：森語 (woodland), a work of its own with its own mod,
+ * worlds and news. Choosing one sets body[data-edition], which changes the picture, the accent and
+ * which controls show, and is remembered in this browser. Over the picture, its lights
  * glow and flicker, the bell tolls a slow ring now and then, and the air moves: warm motes rising
  * off the gilded shore, snow falling on the frostsilver one, fireflies wandering under the woodland's
  * trees while a leaf comes down now and then and the light through the canopy shifts. Everything is
@@ -39,8 +39,6 @@ const EDITIONS = {
 			leafColours: ["#6f8f55", "#8a6d3a", "#4f7a4a"],
 		},
 		ring: "143, 240, 208",
-		// not out yet: it shows, and nothing starts
-		soon: true,
 	},
 };
 
@@ -59,11 +57,6 @@ const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** The edition chosen now. */
 export function edition() {
 	return current;
-}
-
-/** Whether the edition chosen now can be started: one that is not out yet cannot. */
-export function playable() {
-	return !EDITIONS[current].soon;
 }
 
 /** Sets up the rail and the moving air; `changed` runs whenever the edition is switched. */
@@ -104,7 +97,6 @@ function choose(name, changed) {
 	document.getElementById("edition-name").textContent = EDITIONS[name].name;
 	document.getElementById("edition-tagline").textContent = EDITIONS[name].tagline;
 	document.getElementById("frost-note").hidden = name !== "frostsilver";
-	document.getElementById("woodland-note").hidden = name !== "woodland";
 	try {
 		localStorage.setItem("edition", name);
 	} catch {
