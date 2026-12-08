@@ -1,14 +1,16 @@
-//! What is new in 霧宿：追放: the mod's latest releases on GitHub, for the news card on the main
+//! What is new in 霧宿：追放, or in 霧宿：森語: a mod's latest releases on GitHub, for the news card on the main
 //! page. Release notes are written Chinese first, then `---` and the same in English; the card
 //! shows the Chinese part. Quiet on every failure: no answer simply shows no news.
 
+use crate::launch::Edition;
 use crate::net;
 use serde::{Deserialize, Serialize};
 
-/// The mod's repository.
-const REPO: &str = "keeiv/mistinn-exile";
-/// Every release page the window may open starts with this.
-pub const PAGE_PREFIX: &str = "https://github.com/keeiv/mistinn-exile/releases/tag/";
+/// Every release page the window may open starts with one of these.
+const PAGE_PREFIXES: [&str; 2] = [
+	"https://github.com/keeiv/mistinn-exile/releases/tag/",
+	"https://github.com/keeiv/mistinn-woodland/releases/tag/",
+];
 /// How many releases the card shows.
 const SHOWN: usize = 3;
 /// The longest release note kept, in characters.
@@ -47,9 +49,11 @@ struct Release {
 	prerelease: bool,
 }
 
-/// Whether `url` is the page of one of the mod's releases, and nothing else.
+/// Whether `url` is the page of one of the mods' releases, and nothing else.
 pub fn is_release_page(url: &str) -> bool {
-	url.strip_prefix(PAGE_PREFIX)
+	PAGE_PREFIXES
+		.iter()
+		.find_map(|prefix| url.strip_prefix(prefix))
 		.is_some_and(|tag| !tag.is_empty() && tag.len() <= 40 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-'))
 }
 
@@ -80,9 +84,15 @@ fn items(releases: Vec<Release>) -> Vec<Item> {
 		.collect()
 }
 
-/// The mod's latest releases; empty when GitHub cannot be reached.
-pub async fn fetch() -> Vec<Item> {
-	let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=10");
+/// The latest releases of the mod an edition plays; empty when GitHub cannot be reached. The two editions of
+/// 霧宿：追放 share the gilded one's notes.
+pub async fn fetch(edition: Edition) -> Vec<Item> {
+	let repo = if edition == Edition::Woodland {
+		"keeiv/mistinn-woodland"
+	} else {
+		"keeiv/mistinn-exile"
+	};
+	let url = format!("https://api.github.com/repos/{repo}/releases?per_page=10");
 	let Ok(response) = net::client()
 		.get(&url)
 		.header("Accept", "application/vnd.github+json")
@@ -105,6 +115,8 @@ mod tests {
 	#[test]
 	fn only_the_mods_release_pages_open() {
 		assert!(is_release_page("https://github.com/keeiv/mistinn-exile/releases/tag/v0.1.14"));
+		assert!(is_release_page("https://github.com/keeiv/mistinn-woodland/releases/tag/v0.1.0"));
+		assert!(!is_release_page("https://github.com/keeiv/mistinn/releases/tag/v0.1.0"));
 		for bad in [
 			"https://github.com/keeiv/mistinn-exile/releases/tag/",
 			"https://github.com/keeiv/mistinn-exile/releases/tag/v1/../../x",

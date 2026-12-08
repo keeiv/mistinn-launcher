@@ -3,7 +3,7 @@
  * browser (design checks), a small stand-in answers with sample data.
  */
 
-import { edition, initEditions, playable } from "./editions.js";
+import { edition, initEditions } from "./editions.js";
 import { initLibrary, loadShots, loadWorlds } from "./library.js";
 import { initWardrobe, openWardrobe, wardrobeFor } from "./wardrobe.js";
 
@@ -61,7 +61,9 @@ function renderPresets() {
 		button.setAttribute("role", "radio");
 		button.setAttribute("aria-checked", String(s.preset === preset));
 		const memory = state.advanced.memory_mb ? `記憶體 ${gb(state.advanced.memory_mb)}（自訂）` : `記憶體 ${gb(s.memory_mb)}`;
-		const lines = [memory, `視距 ${s.render_distance} · ${GRAPHICS[s.graphics]}`, s.shaders ? "光影開啟" : "光影關閉"];
+		// 森語 draws its own mist, and plays without a shader pack
+		const shaders = s.shaders && edition() !== "woodland";
+		const lines = [memory, `視距 ${s.render_distance} · ${GRAPHICS[s.graphics]}`, shaders ? "光影開啟" : "光影關閉"];
 		button.innerHTML =
 			`<span class="tag">${s.preset === state.recommended ? "建議" : ""}</span>` +
 			`<span class="name">${PRESET_NAMES[s.preset]}</span>` +
@@ -129,7 +131,7 @@ function renderAccounts(list) {
 		});
 		box.append(row);
 	});
-	$("play").disabled = busy || !list.length || !playable();
+	$("play").disabled = busy || !list.length;
 	$("continue").disabled = !list.length;
 	const chosen = list[account];
 	$("account-name").textContent = chosen ? chosen.name : "還沒有帳號";
@@ -197,11 +199,6 @@ function when(seconds) {
 
 /** Reads the chosen version's play time and backups and shows them. */
 async function loadInstance() {
-	if (!playable()) {
-		// an edition that is not out has no folder, no worlds and no backups to read
-		renderInstance(null);
-		return;
-	}
 	const version = $("version").value;
 	try {
 		renderInstance(await invoke("instance_info", { version, edition: edition() }));
@@ -216,7 +213,8 @@ async function loadInstance() {
 function renderInstance(info) {
 	$("playtime").textContent = info && info.last_played ? `已玩 ${duration(info.played_seconds)} · ${ago(info.last_played)}` : "還沒玩過";
 	const option = $("version").selectedOptions[0];
-	$("backups-title").textContent = `存檔備份 · ${option ? option.textContent : ""}`;
+	const own = { frostsilver: "霧宿：追放-霜銀", woodland: "霧宿：森語" }[edition()];
+	$("backups-title").textContent = `存檔備份 · ${own || (option ? option.textContent : "")}`;
 	const box = $("backups");
 	box.replaceChildren();
 	const backups = info ? info.backups : [];
@@ -392,7 +390,8 @@ function showRelease(items, index) {
 		tab.setAttribute("aria-selected", String(i === index));
 	}
 	const date = item.published ? new Date(item.published).toLocaleDateString("zh-TW") : "";
-	const status = item.version === state.mod_version ? "目前使用的版本" : index === 0 ? "下次出發時自動更新" : "較舊的版本";
+	const playing = edition() === "woodland" ? state.woodland_version : state.mod_version;
+	const status = item.version === playing ? "目前使用的版本" : index === 0 ? "下次出發時自動更新" : "較舊的版本";
 	$("news-meta").textContent = [item.title, date, status].filter(Boolean).join(" · ");
 	renderNotes($("news-notes"), item.notes);
 	$("news-notes").scrollTop = 0;
@@ -411,10 +410,23 @@ function setNewsOpen(open) {
 	}
 }
 
-/** Fetches the mod's latest releases and shows them; nothing is shown when GitHub cannot be reached. */
+/** The releases already read, by edition: switching back and forth asks GitHub once. */
+const news = {};
+
+/**
+ * Shows the latest releases of the mod the edition plays. When GitHub cannot be reached nothing is shown, and 森語
+ * has a word about itself in their place.
+ */
 async function loadNews() {
-	const items = await invoke("mod_news").catch(() => []);
-	if (!items || !items.length) return;
+	const shown = edition();
+	$("news").hidden = true;
+	$("woodland-note").hidden = true;
+	if (!news[shown]?.length) news[shown] = await invoke("mod_news", { edition: shown }).catch(() => []);
+	const items = news[shown];
+	// another edition was chosen while GitHub answered
+	if (shown !== edition()) return;
+	$("woodland-note").hidden = shown !== "woodland" || Boolean(items?.length);
+	if (!items?.length) return;
 	const tabs = $("news-tabs");
 	tabs.replaceChildren();
 	items.forEach((item, i) => {
@@ -448,7 +460,6 @@ function showError(message) {
  * closes. With an invite it starts 霧宿 and goes straight into the friend's room; with a world, into that world.
  */
 async function play(invite, world) {
-	if (!playable()) return;
 	busy = true;
 	showError("");
 	$("crash").hidden = true;
@@ -458,9 +469,8 @@ async function play(invite, world) {
 	$("progress").hidden = false;
 	$("progress-text").textContent = "準備中…";
 	try {
-		// the frostsilver edition plays the 霧宿 version only, on NeoForge
-		const frost = edition() === "frostsilver";
-		const version = invite || frost ? state.mistinn_version : $("version").value;
+		// the frostsilver edition and 森語 play the 霧宿 version only
+		const version = invite || edition() !== "gilded" ? state.mistinn_version : $("version").value;
 		const outcome = await invoke("play", {
 			version,
 			preset,
@@ -480,11 +490,21 @@ async function play(invite, world) {
 		$("progress").hidden = true;
 	} finally {
 		busy = false;
-		$("play").disabled = !accounts.length || !playable();
+		$("play").disabled = !accounts.length;
 		$("continue").disabled = !accounts.length;
 		checkInvite();
 		loadInstance();
+		refreshVersions();
 	}
+}
+
+/** Reads again which mod versions are played, after a start may have fetched a newer one, and redraws the news with them. */
+async function refreshVersions() {
+	const now = await invoke("state").catch(() => null);
+	if (!now) return;
+	state.mod_version = now.mod_version;
+	state.woodland_version = now.woodland_version;
+	loadNews();
 }
 
 /** Reads the pasted invite: whose room it is, and whether this launcher's 霧宿 matches it. */
@@ -619,12 +639,12 @@ function wireWindow() {
 
 /** Loads the launcher's state and wires up the window. */
 async function main() {
-	// the other edition keeps its own worlds and backups; one that is not out yet only says so
+	// each edition keeps its own worlds, backups and news
 	initEditions(() => {
-		$("play-text").textContent = playable() ? "出發" : "敬請期待";
-		$("play").disabled = busy || !accounts.length || !playable();
-		if (!playable()) for (const id of SHEETS) $(id).hidden = true;
-		if (state) loadInstance();
+		if (!state) return;
+		renderPresets();
+		loadInstance();
+		loadNews();
 	});
 	wireWindow();
 	initLibrary({
@@ -774,6 +794,7 @@ function mockInvoke(command) {
 			mistinn_version: "26.3",
 			launcher_version: "0.1.4",
 			mod_version: "0.1.14",
+			woodland_version: "0.1.0",
 			advanced: {
 				memory_mb: null,
 				jvm_args: "",
@@ -859,6 +880,19 @@ function mockInvoke(command) {
 		// a design check with ?update shows the mark for a newer launcher
 		update_check: location.search.includes("update") ? { name: "霧宿啟動器 0.1.1（霧宿：追放 0.1.0）" } : null,
 	};
+	if (command === "mod_news" && arguments[1].edition === "woodland") {
+		// a design check with ?offline shows 森語 without its news
+		if (location.search.includes("offline")) return Promise.resolve([]);
+		return Promise.resolve([
+			{
+				version: "0.1.0",
+				title: "霧宿：森語 0.1.0",
+				published: "2026-12-09T06:00:00Z",
+				notes: "## 0.1.0\n\n- 八位林客、一座山谷，和一口十九年沒有響過的鐘。",
+				url: "https://github.com/keeiv/mistinn-woodland/releases/tag/v0.1.0",
+			},
+		]);
+	}
 	if (command === "save_advanced") return Promise.resolve(arguments[1].advanced);
 	if (command === "microsoft_start") {
 		return Promise.resolve({ user_code: "ABCD2345", verification_uri: "https://www.microsoft.com/link", interval: 5, expires_in: 900 });

@@ -1,7 +1,8 @@
 //! Newer builds of the 霧宿 mod than the one this launcher carries. When the gilded or the
 //! frostsilver repository publishes a release with a newer jar, the launcher fetches it, checks it
 //! against the SHA-256 GitHub records for it, and plays it instead of its own copy, so a new mod
-//! version reaches players before a new launcher does.
+//! version reaches players before a new launcher does. 霧宿：森語 (woodland) comes from its releases only: no copy
+//! of it is built in.
 //!
 //! A jar is only taken when it still plays on the Minecraft version this launcher installs (and,
 //! for the frostsilver edition, on the `NeoForge` build it installs): a release made for a later
@@ -19,6 +20,14 @@ use std::path::{Path, PathBuf};
 
 /// The mod version built into this launcher.
 pub const BUILT_IN: &str = env!("MISTINN_MOD_VERSION");
+/// What a version must be newer than to be fetched and played: the built-in one, or any at all for 森語, which has none.
+fn floor(edition: Edition) -> &'static str {
+	match edition {
+		Edition::Gilded | Edition::Frostsilver => BUILT_IN,
+		Edition::Woodland => "0.0.0",
+	}
+}
+
 /// How long the question to GitHub may take before it is given up quietly.
 const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 /// The largest jar accepted, in bytes: far above a real build, far below a runaway download.
@@ -29,6 +38,7 @@ fn repo(edition: Edition) -> &'static str {
 	match edition {
 		Edition::Gilded => "keeiv/mistinn-exile",
 		Edition::Frostsilver => "keeiv/mistinn-exile-neoforge",
+		Edition::Woodland => "keeiv/mistinn-woodland",
 	}
 }
 
@@ -37,6 +47,7 @@ pub fn jar_name(edition: Edition, version: &str) -> String {
 	match edition {
 		Edition::Gilded => format!("mistinn-{version}.jar"),
 		Edition::Frostsilver => format!("mistinn-neoforge-{version}.jar"),
+		Edition::Woodland => format!("woodland-{version}.jar"),
 	}
 }
 
@@ -45,6 +56,7 @@ fn dir(edition: Edition) -> PathBuf {
 	let name = match edition {
 		Edition::Gilded => "gilded",
 		Edition::Frostsilver => "frostsilver",
+		Edition::Woodland => "woodland",
 	};
 	paths::root().join("mod-updates").join(name)
 }
@@ -91,7 +103,7 @@ fn newest_in(dir: &Path, edition: Edition) -> Option<Fetched> {
 			let version = name.strip_prefix(prefix)?.strip_suffix(".jar")?.to_string();
 			// the gilded prefix also matches the frostsilver names, which carry a word, not a number
 			parse(&version)?;
-			newer(&version, BUILT_IN).then(|| Fetched {
+			newer(&version, floor(edition)).then(|| Fetched {
 				version,
 				path: entry.path(),
 			})
@@ -99,9 +111,9 @@ fn newest_in(dir: &Path, edition: Edition) -> Option<Fetched> {
 		.max_by_key(|f| parse(&f.version))
 }
 
-/// The mod version `edition` plays now: the newest fetched one, or the built-in one.
+/// The mod version `edition` plays now: the newest fetched one, or the built-in one (0.0.0 for a 森語 not fetched yet).
 pub fn version(edition: Edition) -> String {
-	cached(edition).map_or_else(|| BUILT_IN.to_string(), |f| f.version)
+	cached(edition).map_or_else(|| floor(edition).to_string(), |f| f.version)
 }
 
 /// A release as GitHub's API describes it, as far as this module reads it.
@@ -203,15 +215,20 @@ fn range_of<'a>(toml: &'a str, id: &str) -> Option<&'a str> {
 /// must name itself as that version and ask for this launcher's game version.
 pub fn unplayable(jar: &[u8], edition: Edition, version: &str) -> Option<String> {
 	match edition {
-		Edition::Gilded => {
+		Edition::Gilded | Edition::Woodland => {
+			let (id, name) = if edition == Edition::Woodland {
+				("woodland", "霧宿：森語")
+			} else {
+				("mistinn", "霧宿")
+			};
 			let Some(text) = read_entry(jar, "fabric.mod.json") else {
 				return Some("no fabric.mod.json".into());
 			};
 			let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
 				return Some("fabric.mod.json does not parse".into());
 			};
-			if json["id"] != "mistinn" || json["version"] != version {
-				return Some(format!("not 霧宿 {version}"));
+			if json["id"] != id || json["version"] != version {
+				return Some(format!("not {name} {version}"));
 			}
 			let wants = json["depends"]["minecraft"].as_str().unwrap_or_default();
 			if wants != format!("~{MISTINN_VERSION}") && wants != MISTINN_VERSION {
@@ -259,17 +276,14 @@ pub async fn refresh(edition: Edition, log: impl Fn(String)) -> Option<Fetched> 
 		}
 		match fetch(&offered, edition).await {
 			Ok(path) => {
-				log(format!("[launcher] 霧宿 {} fetched from its release", offered.version));
+				log(format!("[launcher] {} fetched from its release", offered.name));
 				drop_older(&folder, edition, &path);
 			}
 			Err(Failure::Refused(e)) => {
-				log(format!(
-					"[launcher] 霧宿 {} not taken, and not fetched again: {e:#}",
-					offered.version
-				));
+				log(format!("[launcher] {} not taken, and not fetched again: {e:#}", offered.name));
 				turn_away(&folder, &offered);
 			}
-			Err(Failure::Unreached(e)) => log(format!("[launcher] 霧宿 {} not taken: {e:#}", offered.version)),
+			Err(Failure::Unreached(e)) => log(format!("[launcher] {} not taken: {e:#}", offered.name)),
 		}
 	}
 	cached(edition)
@@ -311,7 +325,7 @@ fn drop_caught_up(dir: &Path, edition: Edition) {
 		let Some(version) = name.strip_prefix(prefix).and_then(|n| n.strip_suffix(".jar")) else {
 			continue;
 		};
-		if parse(version).is_none() || newer(version, BUILT_IN) {
+		if parse(version).is_none() || newer(version, floor(edition)) {
 			continue;
 		}
 		if version != BUILT_IN || edition == Edition::Gilded {

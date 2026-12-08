@@ -174,6 +174,8 @@ jobs:
           cat > notes.md <<EOF
           內嵌《霧宿：追放》$MOD（[模組的 Release](https://github.com/$MOD_REPO/releases/tag/v$MOD)）。
 
+          > **《霧宿：森語》可以玩了**（0.4.0 起）：在左邊選第三個鐘，按「出發」。第一次會從[它自己的 Release](https://github.com/keeiv/mistinn-woodland/releases) 下載模組，存檔和《追放》分開。
+          >
           > **可以用微軟帳號登入了**：在「帳號」按「微軟帳號登入」，到微軟的網頁輸入畫面上的代碼即可。啟動器不會經手密碼。離線帳號照常可用。
 
           - \`MistinnLauncher_${LAUNCHER}_x64-setup.exe\`：安裝版。
