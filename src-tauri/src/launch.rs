@@ -176,11 +176,9 @@ pub async fn run(
 
 	let game_dir = paths::instance(&instance);
 	std::fs::create_dir_all(&game_dir)?;
-	let mut settings = presets::settings(request.preset, hw);
-	if woodland {
-		// the mist that closes the valley is drawn by the mod, and a shader pack draws its own over it
-		settings.shaders = false;
-	}
+	// 霧宿：森語 plays with shaders as the others do: Meridian knows its valley from 0.2.0 on and keeps the
+	// valley's own closing mist whole, and only a pack from that release on is ever fetched
+	let settings = presets::settings(request.preset, hw);
 	if frost {
 		// the frostsilver mod: its newest release this launcher can play, else the release of the
 		// version built in
