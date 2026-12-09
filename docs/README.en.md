@@ -69,7 +69,7 @@ Chosen after the popular Fabric performance packs (Fabulously Optimized and othe
 - **Ultra (strong cards)**: Iris and the [Meridian](https://github.com/keeiv/meridian-shaders) shader pack. The pack comes from its own releases and is checked against the SHA-256 GitHub records for it.
 - **Other versions (plain play)**: Xaero's Minimap, Xaero's World Map, Jade and Mouse Tweaks as well.
 - **Mistinn: Exile (26.3)**: no extra minimap or inventory mods, since the mod has its own minimap and grid inventory; and [e4mc](https://modrinth.com/mod/e4mc) (MIT licence), so playing with friends needs no router setup.
-- **Mistinn: Woodland (26.3)**: the same set as the gilded edition, but never with shaders. The mod draws the valley's fog itself, and a shader pack would draw over it. Ultra keeps its other settings.
+- **Mistinn: Woodland (26.3)**: the same set as the gilded edition. Ultra turns Meridian on here too: from 0.2.0 Meridian knows the valley, gives it soft sunlight, deep blue nights that are never black and honey lamps, and keeps the mist the valley draws itself whole.
 
 A mod with no file for the chosen version is skipped and noted in the game log. The launcher only manages the mods it put there; files you put in `mods` yourself are never removed.
 

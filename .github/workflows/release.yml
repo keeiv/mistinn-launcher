@@ -174,7 +174,7 @@ jobs:
           cat > notes.md <<EOF
           內嵌《霧宿：追放》$MOD（[模組的 Release](https://github.com/$MOD_REPO/releases/tag/v$MOD)）。
 
-          > **《霧宿：森語》可以玩了**（0.4.0 起）：在左邊選第三個鐘，按「出發」。第一次會從[它自己的 Release](https://github.com/keeiv/mistinn-woodland/releases) 下載模組，存檔和《追放》分開。
+          > **《霧宿：森語》可以玩了**（0.4.0 起）：在左邊選第三個鐘，按「出發」。第一次會從[它自己的 Release](https://github.com/keeiv/mistinn-woodland/releases) 下載模組，存檔和《追放》分開。0.4.1 起選「超高」時森語也會開子午線光影，山谷有自己的日光、夜色與燈。
           >
           > **可以用微軟帳號登入了**：在「帳號」按「微軟帳號登入」，到微軟的網頁輸入畫面上的代碼即可。啟動器不會經手密碼。離線帳號照常可用。
 
