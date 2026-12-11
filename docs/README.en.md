@@ -81,6 +81,7 @@ The launcher's own small mod (`anchorkit-<version>.jar`), built into the launche
 
 - **Languages switch at once**: choosing a language in the language screen swaps the text only, without reloading every resource, so the Mojang loading screen no longer comes up.
 - **The window remembers its place**: the game's window opens where it was closed, at the same size, and maximised if it was. When that screen has been unplugged, it comes back in the middle of the main one.
+- **The input method waits for a text box** (MC-311297): on Windows with OpenGL, vanilla lets a Chinese or Japanese input method take the keys in play with no text box chosen, and its candidate window pops up. Now an input method gets the keys only while a text box is in use.
 
 Each fix can be turned off in the game folder's `config/anchorkit.properties`, by setting it to `false`.
 

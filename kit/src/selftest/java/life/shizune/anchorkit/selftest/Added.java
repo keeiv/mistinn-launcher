@@ -28,7 +28,8 @@ import net.minecraft.world.level.storage.LevelStorageSource;
 
 /**
  * The fixes added after the first kit, checked in the game: the loading report, the background frame limit, the quiet
- * notices, the experimental world that opens without asking, the screenshot names and the world record.
+ * notices, the experimental world that opens without asking, the screenshot names, the world record and the input
+ * method kept to text boxes.
  */
 final class Added {
 	private Added() {
@@ -49,6 +50,7 @@ final class Added {
 		shots(minecraft);
 		worlds();
 		names(minecraft);
+		InputMethodCheck.check(minecraft);
 	}
 
 	private static void names(final Minecraft minecraft) throws ReflectiveOperationException {

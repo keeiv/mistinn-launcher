@@ -56,7 +56,8 @@ loom {
 			name = "Kit self-test"
 			source sourceSets.selftest
 			runDir = selftestDir.absolutePath
-			programArgs "--username", "Hunter"
+			// OpenGL, where the input method fault lives (MC-311297); a CI runner draws with it anyway
+			programArgs "--username", "Hunter", "--graphicsBackend", "OPENGL"
 			ideConfigGenerated = false
 			if (mistinnJar.exists()) {
 				// the loader in a dev run does not pick a mod jar off the classpath: it is handed over by path

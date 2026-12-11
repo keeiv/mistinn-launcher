@@ -51,6 +51,9 @@ public final class Kit {
 
 		# the launcher hears how far the game has loaded, and when it is ready
 		report_loading=true
+
+		# on Windows with OpenGL, an input method left on only takes the keys while a text box is in use (MC-311297)
+		ime_only_in_text=true
 		""";
 
 	/** The switches, once read. */
@@ -108,6 +111,11 @@ public final class Kit {
 	/** Whether the loading progress is written to the log for the launcher. */
 	public boolean reportLoading() {
 		return on(this.properties, "report_loading");
+	}
+
+	/** Whether an input method takes the keys only while a text box is in use. */
+	public boolean imeOnlyInText() {
+		return on(this.properties, "ime_only_in_text");
 	}
 
 	/** The game's config folder: in the game's own folder once the game knows it, else beside where it was started. */
