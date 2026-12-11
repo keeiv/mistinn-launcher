@@ -87,7 +87,7 @@ public final class SelfTest {
 	private static void switches() {
 		Kit kit = Kit.get();
 		check(kit.instantLanguage() && kit.rememberWindow() && kit.worldMemory() && kit.screenshotNames() && kit.quietBackground()
-			&& kit.quietPrompts() && kit.skipExperimentalWarning() && kit.reportLoading(), "every fix is on by default");
+			&& kit.quietPrompts() && kit.skipExperimentalWarning() && kit.reportLoading() && kit.imeOnlyInText(), "every fix is on by default");
 		check(Files.exists(Kit.configDir().resolve("anchorkit.properties")), "the settings file is written, saying what each fix does");
 	}
 

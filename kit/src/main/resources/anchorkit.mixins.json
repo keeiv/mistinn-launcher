@@ -11,6 +11,7 @@
     "QuickPlayMixin",
     "ScreenshotMixin",
     "SystemToastMixin",
+    "TextInputManagerMixin",
     "WindowMixin",
     "WorldOpenFlowsMixin"
   ],
