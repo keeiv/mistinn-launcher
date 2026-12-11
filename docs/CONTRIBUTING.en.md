@@ -73,7 +73,7 @@ The repository carries its editor settings, so a fresh clone writes to the rules
 - **Fonts** must be openly licensed, with their licence beside them and credited in the README.
 - The background and icon come from the mod's title-screen art, and new art follows it: pixel art, in the night-fog and rust palette (see `:root` in `src/style.css`).
 - Commit only finished files (PNG, ICO, fonts), never the working files they were drawn in.
-- **Art from anyone outside the developers and the core team is reviewed by hand.** A PR carrying art gets the `needs-art-review` label and cannot merge until a team member approves its latest commit. Attach screenshots of the launcher and keep "Allow edits by maintainers" ticked. Art that is not approved is taken out by the developers, and the code goes in without it.
+- **Art from anyone outside the developers and the core team is reviewed by hand.** A PR carrying art cannot merge until a team member approves its latest commit. Attach screenshots of the launcher and keep "Allow edits by maintainers" ticked. Art that is not approved is taken out by the developers, and the code goes in without it.
 
 ## Checks
 
@@ -159,8 +159,6 @@ Every PR also runs three checks (`.github/workflows/contribution.yml`), the same
 - **Art review**: art from outside the developers and the core team passes only once a team member approves the PR's latest commit.
 - **AI disclosure**: outside contributors tick one box under "AI assistance" in the PR description.
 - **Co-authors**: every co-author named in a commit message is a person's GitHub account.
-
-An outside PR linked to no issue gets the `no-linked-issue` label: it is looked at later, never blocked.
 
 ### About the check messages
 
