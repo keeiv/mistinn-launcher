@@ -44,8 +44,13 @@ const PLAIN_EXTRAS: &[&str] = &["xaeros-minimap", "xaeros-world-map", "jade", "m
 /// The relay that opens a 霧宿 room to friends anywhere (e4mc, MIT): the room's invite carries the
 /// address it hands out, so nobody has to forward a port.
 const RELAY_MOD: &str = "e4mc";
-/// The mod that runs shader packs. The pack itself is Meridian, from its own releases ([`crate::shaderpack`]).
+/// The mod that runs shader packs.
 const SHADER_MOD: &str = "iris";
+/// The shader pack used on the strongest graphics cards, from Modrinth. Exile fits its own blocks to it
+/// in memory, without changing the pack.
+const SHADER_PACK: &str = "complementary-reimagined";
+/// The start of the pack's file names, to find the one already there when Modrinth cannot be reached.
+const SHADER_FILE: &str = "ComplementaryReimagined_";
 
 /// A mod or pack chosen for a version: which build, and where to get it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,7 +67,7 @@ pub struct Resolved {
 #[derive(Debug, Clone, Serialize)]
 pub struct Plan {
 	pub mods: Vec<Resolved>,
-	pub shader: Option<crate::shaderpack::Offer>,
+	pub shader: Option<Resolved>,
 	/// Mods in the list that have no build for this version.
 	pub missing: Vec<String>,
 	/// Mods stepped back to an older build so the set loads, and why.
@@ -215,7 +220,10 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		.map(|c| resolved(&c.slug, &c.options[c.at].0, &c.options[c.at].1))
 		.collect();
 	let shader = if settings.shaders {
-		crate::shaderpack::latest().await.filter(|offer| safe_file_name(&offer.file))
+		latest(SHADER_PACK, game_version, "iris")
+			.await?
+			.map(|(v, f)| resolved(SHADER_PACK, &v, &f))
+			.filter(|r| safe_file_name(&r.file) && r.file.starts_with(SHADER_FILE) && !r.url.is_empty())
 	} else {
 		None
 	};
@@ -226,6 +234,21 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		missing,
 		notes,
 	})
+}
+
+/// The Complementary pack already in `folder` that was put there last, for when Modrinth cannot be reached.
+fn kept_pack(folder: &Path) -> Option<String> {
+	std::fs::read_dir(folder)
+		.ok()?
+		.flatten()
+		.filter_map(|entry| {
+			let name = entry.file_name().to_string_lossy().to_string();
+			let when = entry.metadata().and_then(|m| m.modified()).ok()?;
+			let zip = Path::new(&name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+			(name.starts_with(SHADER_FILE) && zip && safe_file_name(&name)).then_some((when, name))
+		})
+		.max()
+		.map(|(_, name)| name)
 }
 
 /// Where a mod's jar is kept between the check and the install.
@@ -365,17 +388,23 @@ pub async fn install(
 		})
 		.collect();
 	net::fetch_all(downloads, progress).await?;
-	// the shader pack comes from its own releases; when the latest cannot be had (no network, GitHub
-	// not answering) the one already there is kept, and with none the game still starts, shaders off
+	// the shader pack, checked against Modrinth's SHA-1; when it cannot be had (no network, Modrinth not
+	// answering) the one already there is kept, and with none the game still starts, shaders off
 	let packs = game_dir.join("shaderpacks");
 	let mut shader: Option<String> = None;
 	if let Some(offered) = &plan.shader {
-		if crate::shaderpack::install(offered, &packs).await.is_ok() {
+		std::fs::create_dir_all(&packs)?;
+		let pack = Download {
+			url: offered.url.clone(),
+			path: packs.join(&offered.file),
+			sha1: offered.sha1.clone(),
+		};
+		if net::fetch_all(vec![pack], |_, _| {}).await.is_ok() {
 			shader = Some(offered.file.clone());
 		}
 	}
 	if shader.is_none() && plan.mods.iter().any(|m| m.slug == SHADER_MOD) {
-		shader = crate::shaderpack::kept(&packs);
+		shader = kept_pack(&packs);
 	}
 	std::fs::write(&lock, serde_json::to_string_pretty(&now)?)?;
 	// the check's cache keeps only the builds now in use
@@ -620,9 +649,23 @@ mod tests {
 	}
 
 	#[test]
+	fn the_kept_pack_is_the_newest_complementary_zip() {
+		let folder = std::env::temp_dir().join(format!("mistinn-kept-pack-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&folder);
+		std::fs::create_dir_all(&folder).unwrap();
+		assert_eq!(kept_pack(&folder), None);
+		std::fs::write(folder.join("Meridian-0.3.0.zip"), b"x").unwrap();
+		std::fs::write(folder.join("ComplementaryReimagined_r5.10.zip"), b"x").unwrap();
+		std::thread::sleep(std::time::Duration::from_millis(50));
+		std::fs::write(folder.join("ComplementaryReimagined_r5.10.1.zip"), b"x").unwrap();
+		assert_eq!(kept_pack(&folder).as_deref(), Some("ComplementaryReimagined_r5.10.1.zip"));
+		let _ = std::fs::remove_dir_all(&folder);
+	}
+
+	#[test]
 	fn only_plain_jar_and_zip_names_are_safe() {
 		assert!(safe_file_name("sodium-fabric-0.9.2+mc26.3.jar"));
-		assert!(safe_file_name("Meridian-0.1.0.zip"));
+		assert!(safe_file_name("ComplementaryReimagined_r5.10.1.zip"));
 		for bad in [
 			"../evil.jar",
 			"..\\evil.jar",
