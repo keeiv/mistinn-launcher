@@ -25,7 +25,6 @@ mod playtime;
 mod presets;
 mod report;
 mod settings;
-mod shaderpack;
 mod shots;
 mod skin;
 mod update;
