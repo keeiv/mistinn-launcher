@@ -14,10 +14,6 @@
 					<img src="assets/bell_gilded.png" alt="" />
 					<span>鎏金</span>
 				</button>
-				<button class="game" type="button" data-edition="frostsilver" aria-pressed="false" title="霧宿：追放-霜銀">
-					<img src="assets/bell_frostsilver.png" alt="" />
-					<span>霜銀</span>
-				</button>
 				<button class="game" type="button" data-edition="woodland" aria-pressed="false" title="霧宿：森語">
 					<img src="assets/bell_woodland.png" alt="" />
 					<span>森語</span>
@@ -30,7 +26,6 @@
 			<div class="scene" aria-hidden="true">
 				<div class="stage">
 					<div class="backdrop gilded"></div>
-					<div class="backdrop frostsilver"></div>
 					<div class="backdrop woodland"></div>
 					<canvas id="ambience" class="ambience"></canvas>
 				</div>
@@ -64,7 +59,6 @@
 			<header class="title">
 				<h1>
 					<img class="mark gilded" src="assets/logo_gilded.png" alt="霧宿：追放" />
-					<img class="mark frostsilver" src="assets/logo_frostsilver.png" alt="霧宿：追放" />
 					<img class="mark woodland" src="assets/logo_woodland.png" alt="霧宿：森語" />
 				</h1>
 				<p class="edition-line">
@@ -88,12 +82,15 @@
 				</div>
 			</aside>
 
-			<section id="frost-note" class="frost-note" hidden>
-				<span class="label">霧宿：追放-霜銀</span>
-				<p>
-					霜銀是霧宿在 NeoForge 上的版本。劇情和玩法都和鎏金一樣，兩版可以互相連線；霜銀有自己的限定裝備，建立的世界裡鐘是霜銀鐘。
-				</p>
-				<p class="note">第一次出發時，啟動器會下載 NeoForge 與霜銀模組，之後就和鎏金一樣。霜銀的存檔和鎏金分開放。</p>
+			<section id="frost-note" class="frost-note frost-closed" hidden>
+				<span class="label">霧宿：追放-霜銀 · 已停止支援</span>
+				<p>霜銀的問題太多，我們也沒有餘力繼續維護，所以停在 1.2.9，啟動器不再提供這一版。</p>
+				<p class="note">你的霜銀世界還在原來的資料夾，沒有動過。用存檔轉換可以把它們轉成鎏金的世界，再從這裡玩。</p>
+				<div class="row">
+					<button id="frost-convert" class="btn small" type="button">存檔轉換</button>
+					<button id="frost-folder" class="btn small" type="button">開啟霜銀資料夾</button>
+					<button id="frost-close" class="link" type="button">不再顯示</button>
+				</div>
 			</section>
 
 			<section id="woodland-note" class="frost-note woodland-note" hidden>

@@ -72,8 +72,9 @@ pub struct Outcome {
 	pub seconds: u64,
 }
 
-/// What the rail offers: the two editions of 霧宿：追放 (鎏金, gilded, on Fabric, and 霜銀, frostsilver, on
-/// `NeoForge`), and 霧宿：森語, woodland, a work of its own on Fabric.
+/// What there is to play: the two editions of 霧宿：追放 (鎏金, gilded, on Fabric, and 霜銀, frostsilver, on
+/// `NeoForge`), and 霧宿：森語, woodland, a work of its own on Fabric. 霜銀 is no longer supported (2026-12-22) and the
+/// window no longer offers it: it stays here for the worlds and backups players have of it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Edition {

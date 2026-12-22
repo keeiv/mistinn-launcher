@@ -394,6 +394,8 @@ fn bundled_mods() -> Result<Vec<PathBuf>, String> {
 
 /// The 霧宿 mod version built into this launcher.
 const MOD_VERSION: &str = env!("MISTINN_MOD_VERSION");
+/// Where a frostsilver world is turned into a gilded one, in the browser.
+const CONVERTER: &str = "https://hydrogen.shizune.life/convert";
 
 /// What the window shows about a pasted invite.
 #[derive(Serialize)]
@@ -443,6 +445,9 @@ async fn play(
 	world: Option<String>,
 ) -> Result<PlayOutcome, String> {
 	let edition = edition.unwrap_or_default();
+	if edition == launch::Edition::Frostsilver {
+		return Err("霧宿：追放-霜銀已經停止支援，啟動器不再提供這一版。你的世界還在，可以用存檔轉換轉成鎏金再玩。".into());
+	}
 	if edition == launch::Edition::Woodland && invite.is_some() {
 		return Err("邀請碼是《霧宿：追放》的。要加入森語的朋友，請在遊戲裡的多人遊戲輸入位址。".into());
 	}
@@ -637,9 +642,8 @@ fn export_report(app: tauri::State<'_, AppState>, version: String, edition: Opti
 		format!("launcher: {}", env!("CARGO_PKG_VERSION")),
 		format!("release: {:?} at {:?}", update::BUILD_TAG, update::BUILD_COMMIT),
 		format!(
-			"霧宿 mod: built in {MOD_VERSION}, gilded plays {}, frostsilver plays {}, woodland plays {}",
+			"霧宿 mod: built in {MOD_VERSION}, gilded plays {}, woodland plays {}",
 			modupdate::version(launch::Edition::Gilded),
-			modupdate::version(launch::Edition::Frostsilver),
 			modupdate::version(launch::Edition::Woodland)
 		),
 		format!("game version: {version} (instance {instance})"),
@@ -731,6 +735,16 @@ async fn mod_news(edition: Option<launch::Edition>) -> Vec<news::Item> {
 	news::fetch(edition.unwrap_or_default()).await
 }
 
+/// Opens the page that turns a frostsilver world into a gilded one, in the browser.
+#[tauri::command]
+fn open_converter() -> Result<(), String> {
+	std::process::Command::new(if cfg!(windows) { "explorer" } else { "xdg-open" })
+		.arg(CONVERTER)
+		.spawn()
+		.map_err(|e| e.to_string())?;
+	Ok(())
+}
+
 /// Opens one of the mods' release pages in the browser.
 #[tauri::command]
 fn open_news(url: String) -> Result<(), String> {
@@ -820,7 +834,7 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 			},
 		)?;
 	}
-	// MISTINN_EDITION=frostsilver plays the frostsilver edition (NeoForge) instead, and woodland 霧宿：森語: the jar
+	// MISTINN_EDITION=woodland plays 霧宿：森語 instead, and frostsilver the edition the window no longer offers: the jar
 	// given, or without one its newest release
 	let edition = match std::env::var("MISTINN_EDITION").as_deref() {
 		Ok("frostsilver") => launch::Edition::Frostsilver,
@@ -992,9 +1006,7 @@ fn main() {
 	// a newer mod release is fetched while the window opens, so pressing play does not wait for it
 	if !SELFTEST_WINDOW.load(Ordering::Relaxed) {
 		tauri::async_runtime::spawn(async {
-			for edition in [launch::Edition::Gilded, launch::Edition::Frostsilver] {
-				modupdate::refresh(edition, |_| {}).await;
-			}
+			modupdate::refresh(launch::Edition::Gilded, |_| {}).await;
 			// 森語 is fetched once somebody has played it, not for everyone who opens the launcher
 			let edition = launch::Edition::Woodland;
 			if modupdate::cached(edition).is_some() {
@@ -1044,6 +1056,7 @@ fn main() {
 			restore_backup,
 			mod_news,
 			open_news,
+			open_converter,
 			library::worlds,
 			library::backup_world,
 			library::restore_world,

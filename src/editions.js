@@ -1,10 +1,10 @@
 /**
- * What the rail offers: the two editions of 霧宿：追放, 鎏金 (gilded, the Fabric build) and 霜銀
- * (frostsilver, the NeoForge build), and 霧宿：森語 (woodland), a work of its own with its own mod,
- * worlds and news. Choosing one sets body[data-edition], which changes the picture, the accent and
+ * What the rail offers: 霧宿：追放-鎏金 (gilded, the Fabric build) and 霧宿：森語 (woodland), a work of its
+ * own with its own mod, worlds and news. 霜銀 (frostsilver, the NeoForge build) is no longer supported and no
+ * longer offered: whoever had it chosen starts on 鎏金. Choosing one sets body[data-edition], which changes the picture, the accent and
  * which controls show, and is remembered in this browser. Over the picture, its lights
  * glow and flicker, the bell tolls a slow ring now and then, and the air moves: warm motes rising
- * off the gilded shore, snow falling on the frostsilver one, fireflies wandering under the woodland's
+ * off the gilded shore, fireflies wandering under the woodland's
  * trees while a leaf comes down now and then and the light through the canopy shifts. Everything is
  * drawn one picture pixel at a time, so it stays as blocky as the painting under it.
  */
@@ -19,14 +19,8 @@ const EDITIONS = {
 	gilded: {
 		name: "鎏金",
 		tagline: "鏽錨站特派追獵者 · 世界邊緣禁區",
-		motes: { count: 70, colours: ["#f0dc8c", "#e8b33a", "#c8743a"], rise: true },
+		motes: { count: 70, colours: ["#f0dc8c", "#e8b33a", "#c8743a"] },
 		ring: "232, 179, 58",
-	},
-	frostsilver: {
-		name: "霜銀",
-		tagline: "霜落的海岸 · 鐘聲凍在霧裡",
-		motes: { count: 110, colours: ["#ffffff", "#dceaf4", "#b9d3e6"], rise: false },
-		ring: "220, 234, 244",
 	},
 	woodland: {
 		name: "森語",
@@ -96,7 +90,6 @@ function choose(name, changed) {
 	}
 	document.getElementById("edition-name").textContent = EDITIONS[name].name;
 	document.getElementById("edition-tagline").textContent = EDITIONS[name].tagline;
-	document.getElementById("frost-note").hidden = name !== "frostsilver";
 	try {
 		localStorage.setItem("edition", name);
 	} catch {
@@ -117,7 +110,7 @@ function fit() {
 	seed();
 }
 
-/** A fresh sky of motes or snow for the edition shown, spread all over. */
+/** A fresh sky of motes for the edition shown, spread all over. */
 function seed() {
 	if (!canvas) return;
 	const spec = EDITIONS[current].motes;
@@ -139,7 +132,7 @@ function leaf(spec, anywhere) {
 	};
 }
 
-/** One mote or flake: anywhere in the sky, or coming in at its edge. */
+/** One mote: anywhere in the sky, or coming in at its edge. */
 function mote(spec, anywhere) {
 	const w = canvas.width || ART_W;
 	const h = canvas.height || ART_H;
@@ -159,8 +152,8 @@ function mote(spec, anywhere) {
 	}
 	return {
 		x: Math.random() * w,
-		y: anywhere ? Math.random() * h : spec.rise ? h + 2 : -2,
-		speed: spec.rise ? 3 + Math.random() * 6 : 6 + Math.random() * 12,
+		y: anywhere ? Math.random() * h : h + 2,
+		speed: 3 + Math.random() * 6,
 		sway: Math.random() * Math.PI * 2,
 		size: Math.random() < 0.18 ? 2 : 1,
 		colour: spec.colours[Math.floor(Math.random() * spec.colours.length)],
@@ -301,10 +294,7 @@ function fall(m, dt, i, spec) {
 	else ctx.fillRect(x, y, 1, 2);
 }
 
-/**
- * Motes rising off the gilded shore, snow coming down on the frostsilver one, or the woodland's fireflies and
- * leaves, each a pixel or two.
- */
+/** Motes rising off the gilded shore, or the woodland's fireflies and leaves, each a pixel or two. */
 function air(dt, t) {
 	const spec = EDITIONS[current].motes;
 	for (let i = 0; i < motes.length; i++) {
@@ -318,19 +308,14 @@ function air(dt, t) {
 			continue;
 		}
 		m.sway += dt * 1.4;
-		if (spec.rise) {
-			m.y -= m.speed * dt;
-			m.x += Math.sin(m.sway) * 4 * dt;
-		} else {
-			m.y += m.speed * dt;
-			m.x += (Math.sin(m.sway) * 3 - 4) * dt;
-		}
+		m.y -= m.speed * dt;
+		m.x += Math.sin(m.sway) * 4 * dt;
 		if (m.y < -3 || m.y > canvas.height + 3 || m.x < -3 || m.x > canvas.width + 3) {
 			motes[i] = mote(spec, false);
-			motes[i].x = spec.rise ? Math.random() * canvas.width : Math.random() * (canvas.width + 40);
+			motes[i].x = Math.random() * canvas.width;
 			continue;
 		}
-		const alpha = spec.rise ? 0.35 + 0.45 * Math.abs(Math.sin(t * 2 + m.blink)) : 0.55 + 0.35 * Math.abs(Math.sin(t * 0.8 + m.blink));
+		const alpha = 0.35 + 0.45 * Math.abs(Math.sin(t * 2 + m.blink));
 		ctx.fillStyle = hexA(m.colour, alpha);
 		ctx.fillRect(Math.round(m.x), Math.round(m.y), m.size, m.size);
 	}
