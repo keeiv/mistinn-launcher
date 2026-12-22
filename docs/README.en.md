@@ -27,7 +27,7 @@ Press **出發** (Go) and it downloads the game, Java, Fabric, the Mistinn work 
 
 ![The launcher: a rail on the left with the bells of Gilded and Woodland, Gilded chosen; behind, a shore at dusk in the fog with a golden bell hung at the end of a stone pier and a lit lighthouse beyond, golden motes drifting; at the top right the account and the settings, minimise and close buttons, right of centre the Mistinn: Exile wordmark, what is new at the lower left, and the Go button and its menu at the lower right](images/launcher.png)
 
-> **Frostsilver is no longer supported (2026-12-22)**: [Mistinn: Exile - Frostsilver](https://github.com/keeiv/mistinn-exile-neoforge) (NeoForge) stays at 1.2.9, and the launcher has not offered it since 0.4.3. Its worlds are still in `.mistinn/instances/mistinn-frostsilver`, untouched; the [world converter](https://hydrogen.shizune.life/convert) turns them into Gilded ones.
+> **Frostsilver is no longer supported (2026-12-22)**: Mistinn: Exile - Frostsilver (NeoForge) stays at 1.2.9 and can no longer be downloaded, and the launcher has not offered it since 0.4.3. Its worlds are still in `.mistinn/instances/mistinn-frostsilver`, untouched; the [world converter](https://hydrogen.shizune.life/convert) turns them into Gilded ones.
 
 The rail on the left switches between **Mistinn: Exile - Gilded** and **Mistinn: Woodland**. Each has its own picture: over Exile's the lights flicker, the bell's toll ripples out over the water and golden motes drift; under Woodland's trees there are fireflies and falling leaves. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings".
 
