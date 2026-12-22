@@ -27,7 +27,7 @@
 
 ![霧宿啟動器的畫面：左側邊欄是鎏金與森語兩個鐘，選著鎏金；背景是黃昏霧中的海岸，石堤盡頭掛著金鐘，遠處的燈塔亮著燈，金色的光點在空中飄；右上是帳號與設定、最小化、關閉，中間偏右是霧宿：追放的字標，左下是更新內容，右下是出發按鈕與更多選單](docs/images/launcher.png)
 
-> **霜銀版已停止支援（2026-12-22）**：[霧宿：追放-霜銀](https://github.com/keeiv/mistinn-exile-neoforge)（NeoForge）停在 1.2.9，啟動器從 0.4.3 起不再提供。原本的世界還在 `.mistinn/instances/mistinn-frostsilver`，沒有動過，可以用[存檔轉換](https://hydrogen.shizune.life/convert)轉成鎏金再玩。
+> **霜銀版已停止支援（2026-12-22）**：霧宿：追放-霜銀（NeoForge）停在 1.2.9，已不再提供下載，啟動器從 0.4.3 起不再提供。原本的世界還在 `.mistinn/instances/mistinn-frostsilver`，沒有動過，可以用[存檔轉換](https://hydrogen.shizune.life/convert)轉成鎏金再玩。
 
 左邊的側邊欄可以切換 **霧宿：追放-鎏金** 與 **霧宿：森語**。兩部各有自己的背景：追放的燈火會閃、鐘聲會在水面盪開，空中飄著金色光點；森語的樹下有螢火和落葉。遊戲版本、遊玩模式與帳號都在右上的齒輪「遊戲設定」裡。
 
