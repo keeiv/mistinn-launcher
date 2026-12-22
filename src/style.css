@@ -1,6 +1,6 @@
 /*
  * 霧宿啟動器: pixel UI over the shore in the fog, laid out as a game launcher: a rail with the
- * two editions, 鎏金 (gilded) and 霜銀 (frostsilver), on the left; the chosen one's picture filling
+ * works, 追放-鎏金 (gilded) and 森語 (woodland), on the left; the chosen one's picture filling
  * the rest, its wordmark over it, what is new at the lower left and the button to set out at the
  * lower right. The edition sets the picture and the accent the controls take (body[data-edition]).
  * Colours come from the mod's palette: night sky, rust, salt and the metal of the bells.
@@ -30,11 +30,6 @@
 	color-scheme: dark;
 }
 
-body[data-edition="frostsilver"] {
-	--accent: #b9d3e6;
-	--accent-light: #dceaf4;
-	--accent-ink: #13202b;
-}
 body[data-edition="woodland"] {
 	--accent: #8fc2a8;
 	--accent-light: #c4e3c0;
@@ -208,14 +203,10 @@ body {
 .backdrop.gilded {
 	background-image: url("assets/bg_gilded.png");
 }
-.backdrop.frostsilver {
-	background-image: url("assets/bg_frostsilver.png");
-}
 .backdrop.woodland {
 	background-image: url("assets/bg_woodland.png");
 }
 body[data-edition="gilded"] .backdrop.gilded,
-body[data-edition="frostsilver"] .backdrop.frostsilver,
 body[data-edition="woodland"] .backdrop.woodland {
 	opacity: 1;
 }
@@ -249,9 +240,6 @@ body[data-edition="woodland"] .backdrop.woodland {
 	background-image: url("assets/fog_near.png");
 	opacity: 0.5;
 	animation: drift 70s linear infinite;
-}
-body[data-edition="frostsilver"] .fog {
-	filter: hue-rotate(170deg) saturate(0.5) brightness(1.15);
 }
 /* under the trees the fog is the forest's own colour, and thinner */
 body[data-edition="woodland"] .fog {
@@ -453,13 +441,10 @@ body[data-edition="woodland"] .fog {
 	image-rendering: pixelated;
 	filter: drop-shadow(0 4px 0 rgba(8, 8, 12, 0.7));
 }
-.title .mark.frostsilver,
 .title .mark.woodland,
-body[data-edition="frostsilver"] .title .mark.gilded,
 body[data-edition="woodland"] .title .mark.gilded {
 	display: none;
 }
-body[data-edition="frostsilver"] .title .mark.frostsilver,
 body[data-edition="woodland"] .title .mark.woodland {
 	display: inline;
 }
@@ -631,7 +616,7 @@ body[data-edition="woodland"] .title .mark.woodland {
 	display: none;
 }
 
-/* the frostsilver edition, while it has no release to install: a note where the news would be */
+/* a word where the news would be, and for whoever has frostsilver worlds left, one above it that they are safe */
 .frost-note {
 	position: absolute;
 	left: 20px;
@@ -655,9 +640,14 @@ body[data-edition="woodland"] .title .mark.woodland {
 	font-size: 14px;
 	line-height: 1.6;
 }
-body[data-edition="frostsilver"] .version-block,
-body[data-edition="frostsilver"] .news {
-	display: none;
+.frost-closed {
+	bottom: auto;
+	top: 54px;
+}
+.frost-closed .row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
 }
 
 /* 森語: its own news, or a word about it while there is none; invites are 追放's, and it plays one game version */

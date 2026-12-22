@@ -23,11 +23,13 @@
 
 > **Microsoft sign-in works** (from 0.2.0): you sign in on Microsoft's own page, and the launcher never sees your password. Offline accounts already in use work as before; a new one needs one sign-in first.
 
-Press **出發** (Go) and it downloads the game, Java, Fabric or NeoForge, the Mistinn work you chose and a full set of performance mods, and tunes the settings to your computer.
+Press **出發** (Go) and it downloads the game, Java, Fabric, the Mistinn work you chose and a full set of performance mods, and tunes the settings to your computer.
 
-![The launcher: a rail on the left with the two editions' bells, Gilded chosen; behind, a shore at dusk in the fog with a golden bell hung at the end of a stone pier and a lit lighthouse beyond, golden motes drifting; at the top right the account and the settings, minimise and close buttons, right of centre the Mistinn: Exile wordmark, what is new at the lower left, and the Go button and its menu at the lower right](images/launcher.png)
+![The launcher: a rail on the left with the bells of Gilded and Woodland, Gilded chosen; behind, a shore at dusk in the fog with a golden bell hung at the end of a stone pier and a lit lighthouse beyond, golden motes drifting; at the top right the account and the settings, minimise and close buttons, right of centre the Mistinn: Exile wordmark, what is new at the lower left, and the Go button and its menu at the lower right](images/launcher.png)
 
-The rail on the left switches between Mistinn's two editions: **Mistinn: Exile - Gilded** (Fabric) and **Mistinn: Exile - Frostsilver** (NeoForge). Each has its own picture, its lights flickering and its bell's toll rippling out over the water; golden motes drift over the Gilded one, snow falls on the Frostsilver one, and both can be installed, updated and played together directly from the launcher. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings".
+> **Frostsilver is no longer supported (2026-12-22)**: [Mistinn: Exile - Frostsilver](https://github.com/keeiv/mistinn-exile-neoforge) (NeoForge) stays at 1.2.9, and the launcher has not offered it since 0.4.3. Its worlds are still in `.mistinn/instances/mistinn-frostsilver`, untouched; the [world converter](https://hydrogen.shizune.life/convert) turns them into Gilded ones.
+
+The rail on the left switches between **Mistinn: Exile - Gilded** and **Mistinn: Woodland**. Each has its own picture: over Exile's the lights flicker, the bell's toll ripples out over the water and golden motes drift; under Woodland's trees there are fireflies and falling leaves. The game version, the ways to play and the accounts are under the gear at the top right, "Game settings".
 
 The third bell on the rail is **[Mistinn: Woodland](https://github.com/keeiv/mistinn-woodland)** (霧宿：森語), playable since 0.4.0. It is another work set in the same fog, not a third edition of Exile: there is no fighting, only a valley, eight neighbours and fifty-six words to give back to the forest. Choose it and press **出發**. It has a game folder of its own (`instances/mistinn-woodland`), so its worlds are kept apart from Exile's. The first start needs GitHub to download the mod; after that, when GitHub cannot be reached, the copy downloaded last is used.
 
@@ -77,7 +79,7 @@ To play another version with a set of mods of your own, turn off “霧宿以外
 
 ## Rust Anchor Kit
 
-The launcher's own small mod (`anchorkit-<version>.jar`), built into the launcher: one file for the gilded and frostsilver editions and Woodland alike, put in whenever you play any of them. It fixes only the rough edges of the game itself, and does nothing the mods above already do:
+The launcher's own small mod (`anchorkit-<version>.jar`), built into the launcher: one file for Exile and Woodland alike, put in whenever you play either of them. It fixes only the rough edges of the game itself, and does nothing the mods above already do:
 
 - **Languages switch at once**: choosing a language in the language screen swaps the text only, without reloading every resource, so the Mojang loading screen no longer comes up.
 - **The window remembers its place**: the game's window opens where it was closed, at the same size, and maximised if it was. When that screen has been unplugged, it comes back in the middle of the main one.
@@ -99,7 +101,7 @@ At start the launcher asks GitHub for its latest release and compares it with th
 
 Only builds downloaded from Releases look for updates; a build of your own never does. 0.1.0 does not have this yet: download 0.1.1 or later by hand once.
 
-The mod updates itself too. Before each start the launcher looks for a full release of the Gilded or Frostsilver mod newer than the one built in. It downloads it, checks it against the SHA-256 GitHub records, and makes sure it is still made for this game version (and, for Frostsilver, this NeoForge build) before using it. When GitHub cannot be reached, or the new mod asks for another game version, the newest copy already at hand is used. Fetched mods live in `.mistinn/mod-updates`, the newest one of each only. The next launcher release builds the new Exile mod in as well.
+The mod updates itself too. Before each start the launcher looks for a full release of the mod newer than the one built in. It downloads it, checks it against the SHA-256 GitHub records, and makes sure it is still made for this game version before using it. When GitHub cannot be reached, or the new mod asks for another game version, the newest copy already at hand is used. Fetched mods live in `.mistinn/mod-updates`, the newest one of each only. The next launcher release builds the new Exile mod in as well.
 
 Woodland is not built into the launcher. It always comes from [its own releases](https://github.com/keeiv/mistinn-woodland/releases), checked in the same way, so a new version of it does not wait for a new launcher.
 
@@ -164,7 +166,7 @@ Rust Anchor Kit's sources are in `kit/`. Every build, `build.ps1` builds it with
 
 The background and icons come from the mod's title-screen art.
 
-Self-test: `mistinn-launcher.exe --selftest <version> <smooth|normal|ultra> <player name> [mod jar]` installs and starts one game without opening the window (with the environment variable `MISTINN_EDITION` set to `frostsilver` or `woodland`, that one instead); `--selftest-update` looks for, downloads, checks and swaps in the latest release without the window (and without restarting).
+Self-test: `mistinn-launcher.exe --selftest <version> <smooth|normal|ultra> <player name> [mod jar]` installs and starts one game without opening the window (with the environment variable `MISTINN_EDITION` set to `woodland`, Woodland instead); `--selftest-update` looks for, downloads, checks and swaps in the latest release without the window (and without restarting).
 
 ## License and thanks
 

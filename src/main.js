@@ -213,7 +213,7 @@ async function loadInstance() {
 function renderInstance(info) {
 	$("playtime").textContent = info && info.last_played ? `已玩 ${duration(info.played_seconds)} · ${ago(info.last_played)}` : "還沒玩過";
 	const option = $("version").selectedOptions[0];
-	const own = { frostsilver: "霧宿：追放-霜銀", woodland: "霧宿：森語" }[edition()];
+	const own = { woodland: "霧宿：森語" }[edition()];
 	$("backups-title").textContent = `存檔備份 · ${own || (option ? option.textContent : "")}`;
 	const box = $("backups");
 	box.replaceChildren();
@@ -469,7 +469,7 @@ async function play(invite, world) {
 	$("progress").hidden = false;
 	$("progress-text").textContent = "準備中…";
 	try {
-		// the frostsilver edition and 森語 play the 霧宿 version only
+		// 森語 plays the 霧宿 version only
 		const version = invite || edition() !== "gilded" ? state.mistinn_version : $("version").value;
 		const outcome = await invoke("play", {
 			version,
@@ -741,6 +741,7 @@ async function main() {
 
 	checkForUpdate();
 	loadNews();
+	tellOfFrostsilver();
 
 	listen("progress", ({ payload }) => {
 		const pct = payload.total ? Math.round((payload.done / payload.total) * 100) : 0;
@@ -754,6 +755,33 @@ async function main() {
 		if (log.textContent.length > 200000) log.textContent = log.textContent.slice(-150000);
 		log.scrollTop = log.scrollHeight;
 	});
+}
+
+/**
+ * 霜銀 is no longer offered. Whoever has worlds of it left is told so, where the worlds are and how to take them over
+ * to 鎏金, until they put the note away.
+ */
+async function tellOfFrostsilver() {
+	const put = "frostsilver-closed";
+	try {
+		if (localStorage.getItem(put)) return;
+	} catch {
+		// no storage: the note simply comes again next time
+	}
+	const at = { version: state.mistinn_version, edition: "frostsilver" };
+	const left = await invoke("worlds", at).catch(() => []);
+	if (!left?.length) return;
+	$("frost-convert").addEventListener("click", () => invoke("open_converter").catch((e) => showError(String(e))));
+	$("frost-folder").addEventListener("click", () => invoke("open_instance", at).catch((e) => showError(String(e))));
+	$("frost-close").addEventListener("click", () => {
+		$("frost-note").hidden = true;
+		try {
+			localStorage.setItem(put, "1");
+		} catch {
+			// no storage: gone until the next start
+		}
+	});
+	$("frost-note").hidden = false;
 }
 
 /**
@@ -860,7 +888,7 @@ function mockInvoke(command) {
 				at: [120, 64, -35],
 				url: "assets/bg_gilded.png",
 			},
-			{ name: "2026-12-03_21.40.02.png", time: Date.now() / 1000 - 50000, place: "", at: null, url: "assets/bg_frostsilver.png" },
+			{ name: "2026-12-03_21.40.02.png", time: Date.now() / 1000 - 50000, place: "", at: null, url: "assets/bg_woodland.png" },
 		],
 		// a design check with ?crash shows how a crashed game is reported
 		play: location.search.includes("crash")
@@ -892,6 +920,10 @@ function mockInvoke(command) {
 				url: "https://github.com/keeiv/mistinn-woodland/releases/tag/v0.1.0",
 			},
 		]);
+	}
+	// a design check with ?frostsilver shows the note for whoever has frostsilver worlds left
+	if (command === "worlds" && arguments[1].edition === "frostsilver" && !location.search.includes("frostsilver")) {
+		return Promise.resolve([]);
 	}
 	if (command === "save_advanced") return Promise.resolve(arguments[1].advanced);
 	if (command === "microsoft_start") {
