@@ -21,6 +21,7 @@ mod neoforge;
 mod net;
 mod news;
 mod pack;
+mod patch;
 mod paths;
 mod playtime;
 mod presets;

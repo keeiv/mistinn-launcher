@@ -241,3 +241,32 @@ fn real_release_jars_play_here() {
 		assert_eq!(unplayable(&jar, edition, BUILT_IN), None, "{edition:?}");
 	}
 }
+
+/// Every release in the folder `MISTINN_RELEASE_JARS` names is made out of the one before it, from GitHub: run by hand
+/// with `cargo test -- --ignored --nocapture`.
+#[tokio::test]
+#[ignore = "needs some releases downloaded beside it, and the network"]
+async fn real_releases_are_made_out_of_the_ones_before() {
+	let dir = PathBuf::from(std::env::var("MISTINN_RELEASE_JARS").expect("MISTINN_RELEASE_JARS"));
+	let mut versions: Vec<[u32; 3]> = std::fs::read_dir(&dir)
+		.unwrap()
+		.filter_map(|e| parse(e.ok()?.file_name().to_str()?.strip_prefix("mistinn-")?.strip_suffix(".jar")?))
+		.collect();
+	versions.sort_unstable();
+	let named = |v: &[u32; 3]| format!("{}.{}.{}", v[0], v[1], v[2]);
+	for pair in versions.windows(2) {
+		let (old, new) = (named(&pair[0]), named(&pair[1]));
+		let read = |v: &str| std::fs::read(dir.join(jar_name(Edition::Gilded, v))).unwrap();
+		let (before, after) = (read(&old), read(&new));
+		let name = jar_name(Edition::Gilded, &new);
+		let url = format!("https://github.com/{}/releases/download/v{new}/{name}", repo(Edition::Gilded));
+		let began = std::time::Instant::now();
+		let (made, fetched) = crate::patch::make(&url, after.len() as u64, &before).await.unwrap();
+		println!(
+			"{old} -> {new}: {fetched} bytes of {}, {} ms",
+			after.len(),
+			began.elapsed().as_millis()
+		);
+		assert!(made == after, "{new} came out otherwise");
+	}
+}

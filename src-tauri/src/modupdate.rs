@@ -10,7 +10,7 @@
 //! launcher on the newest jar it already has, its own copy at the least.
 
 use crate::launch::{Edition, MISTINN_VERSION};
-use crate::{neoforge, net, paths};
+use crate::{bundled, neoforge, net, patch, paths};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -145,6 +145,7 @@ pub struct Offer {
 	pub name: String,
 	pub url: String,
 	pub sha256: String,
+	pub size: u64,
 }
 
 /// What `release` offers over `have`: nothing unless it is a published release of the expected tag
@@ -173,6 +174,7 @@ pub fn offer(release: &Release, edition: Edition, have: &str) -> Option<Offer> {
 		name,
 		url,
 		sha256,
+		size: found.size,
 	})
 }
 
@@ -274,7 +276,7 @@ pub async fn refresh(edition: Edition, log: impl Fn(String)) -> Option<Fetched> 
 		if turned_away(&folder, &offered) {
 			return cached(edition);
 		}
-		match fetch(&offered, edition).await {
+		match fetch(&offered, edition, &log).await {
 			Ok(path) => {
 				log(format!("[launcher] {} fetched from its release", offered.name));
 				drop_older(&folder, edition, &path);
@@ -360,8 +362,11 @@ enum Failure {
 
 /// Downloads an offered jar, keeps it only when its SHA-256 matches and it plays here, and returns
 /// where it is.
-async fn fetch(offered: &Offer, edition: Edition) -> std::result::Result<PathBuf, Failure> {
-	let bytes = download(offered).await.map_err(Failure::Unreached)?;
+async fn fetch(offered: &Offer, edition: Edition, log: &impl Fn(String)) -> std::result::Result<PathBuf, Failure> {
+	let bytes = match remake(offered, edition, log).await {
+		Some(bytes) => bytes,
+		None => download(offered).await.map_err(Failure::Unreached)?,
+	};
 	if bytes.len() as u64 > MAX_SIZE {
 		return Err(Failure::Refused(anyhow::anyhow!("{} is larger than any real build", offered.name)));
 	}
@@ -376,6 +381,33 @@ async fn fetch(offered: &Offer, edition: Edition) -> std::result::Result<PathBuf
 		return Err(Failure::Refused(anyhow::anyhow!("{}: {why}", offered.name)));
 	}
 	keep(&dir(edition), &offered.name, &bytes).map_err(Failure::Unreached)
+}
+
+/// The bytes of an offered jar made out of the one played now, with only what changed fetched; none when there is none
+/// to start from, when it cannot be done, and when what comes out is not the very jar that was offered.
+async fn remake(offered: &Offer, edition: Edition, log: &impl Fn(String)) -> Option<Vec<u8>> {
+	let old = match cached(edition) {
+		Some(have) => std::fs::read(have.path).ok()?,
+		None if edition == Edition::Gilded => bundled::MISTINN_JAR.to_vec(),
+		None => return None,
+	};
+	match patch::make(&offered.url, offered.size, &old).await {
+		Ok((bytes, fetched)) if hex::encode(Sha256::digest(&bytes)) == offered.sha256 => {
+			log(format!("[launcher] {}: {fetched} bytes fetched of {}", offered.name, offered.size));
+			Some(bytes)
+		}
+		Ok(_) => {
+			log(format!(
+				"[launcher] {} could not be made from the last one, fetching all of it",
+				offered.name
+			));
+			None
+		}
+		Err(e) => {
+			log(format!("[launcher] {} is fetched whole: {e:#}", offered.name));
+			None
+		}
+	}
 }
 
 /// The bytes of an offered jar.
