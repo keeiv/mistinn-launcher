@@ -1,12 +1,13 @@
-//! World backups. Before each start the `saves` folder of the version being played is copied into
-//! a zip in the launcher's folder under `backups/<instance>`, named by the time it was made, and only the
-//! newest few are kept. Nothing is copied when no world has changed since the last backup. A backup
-//! can be put back from the window: the worlds there now are backed up first, so a restore can
-//! itself be undone.
+//! World backups. Before each start the worlds of the version being played are backed up into the
+//! launcher's folder under `backups/<instance>`, named by the time it was made, and only the
+//! newest few are kept. Only the worlds that have changed are copied (see [`crate::kept`]), and a backup of
+//! a single world, or one made before launcher 0.4.4, is one zip. A backup can be put back from the window:
+//! the worlds there now are backed up first, so a restore can itself be undone.
 
-use crate::paths;
+use crate::{kept, paths};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
+use std::collections::HashSet;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -34,9 +35,9 @@ pub fn folder(instance: &str) -> PathBuf {
 	paths::backups().join(instance)
 }
 
-/// The seconds since 1970 a backup's name stands for: names are `<seconds>.zip`, nothing else.
+/// The seconds since 1970 a backup's name stands for: names are `<seconds>.zip` or `<seconds>.json`, nothing else.
 fn time_of(name: &str) -> Option<u64> {
-	let digits = name.strip_suffix(".zip")?;
+	let digits = name.strip_suffix(".zip").or_else(|| name.strip_suffix(".json"))?;
 	if digits.is_empty() || digits.len() > 12 || !digits.bytes().all(|b| b.is_ascii_digit()) {
 		return None;
 	}
@@ -49,7 +50,7 @@ pub fn list(instance: &str) -> Vec<Backup> {
 }
 
 /// The backups in a backup folder, newest first.
-fn list_in(dir: &Path) -> Vec<Backup> {
+pub fn list_in(dir: &Path) -> Vec<Backup> {
 	let mut out: Vec<Backup> = std::fs::read_dir(dir)
 		.into_iter()
 		.flatten()
@@ -57,7 +58,7 @@ fn list_in(dir: &Path) -> Vec<Backup> {
 		.filter_map(|entry| {
 			let name = entry.file_name().to_str()?.to_string();
 			let time = time_of(&name)?;
-			let size = entry.metadata().ok()?.len();
+			let size = parts(dir, &name, entry.metadata().ok()?.len()).iter().map(|(_, size)| size).sum();
 			Some(Backup { name, time, size })
 		})
 		.collect();
@@ -65,8 +66,16 @@ fn list_in(dir: &Path) -> Vec<Backup> {
 	out
 }
 
+/// The files a backup is made of and how large each is: itself when it is a zip, its packs when it is a list.
+fn parts(dir: &Path, name: &str, size: u64) -> Vec<(String, u64)> {
+	kept::is_list(name)
+		.then(|| kept::packs(dir, name))
+		.flatten()
+		.unwrap_or_else(|| vec![(name.to_string(), size)])
+}
+
 /// Every file under `dir`, with its path relative to `dir`.
-fn files(dir: &Path) -> Vec<(PathBuf, PathBuf)> {
+pub fn files(dir: &Path) -> Vec<(PathBuf, PathBuf)> {
 	let mut out = vec![];
 	let mut stack = vec![dir.to_path_buf()];
 	while let Some(current) = stack.pop() {
@@ -98,33 +107,36 @@ fn last_change(dir: &Path, list: &[(PathBuf, PathBuf)]) -> u64 {
 }
 
 /// The seconds since 1970 now.
-fn now() -> u64 {
+pub fn now() -> u64 {
 	SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
-/// Backs up the `saves` folder of `game_dir` for `instance`, unless there is nothing to back up or
-/// nothing changed since the newest backup (`force` backs up anyway). Returns the new backup.
-pub fn create(instance: &str, game_dir: &Path, force: bool) -> Result<Option<Backup>> {
-	create_in(&folder(instance), game_dir, force)
+/// Backs up the worlds of `game_dir` for `instance`, unless there is nothing to back up or nothing changed since the
+/// newest backup. Returns the new backup.
+pub fn create(instance: &str, game_dir: &Path) -> Result<Option<Backup>> {
+	create_in(&folder(instance), game_dir)
 }
 
 /// [`create`] into a given backup folder.
-fn create_in(dir: &Path, game_dir: &Path, force: bool) -> Result<Option<Backup>> {
-	create_from(dir, &game_dir.join("saves"), force)
+fn create_in(dir: &Path, game_dir: &Path) -> Result<Option<Backup>> {
+	let saves = game_dir.join("saves");
+	// the newest may be one zip of everything, from before the worlds were packed one by one: as good as new if nobody
+	// has played since
+	let newest = list_in(dir).into_iter().next();
+	if newest.is_some_and(|b| !kept::is_list(&b.name) && b.time >= last_change(&saves, &files(&saves))) {
+		return Ok(None);
+	}
+	kept::create(dir, &saves, false)
 }
 
-/// Backs up the folder `saves` (every world, or one) into the backup folder `dir`. A forced backup is the one taken
-/// before a restore, so it must hold every world file: one that cannot be read stops it, where a start would skip it.
-fn create_from(dir: &Path, saves: &Path, force: bool) -> Result<Option<Backup>> {
-	let saves = saves.to_path_buf();
-	let list = files(&saves);
+/// Backs up one world's folder into the backup folder `dir`, as one zip. Every file must be in it: one that cannot be
+/// read stops it.
+fn create_one(dir: &Path, world: &Path) -> Result<Option<Backup>> {
+	let list = files(world);
 	if list.is_empty() {
 		return Ok(None);
 	}
 	let existing = list_in(dir);
-	if !force && existing.first().is_some_and(|newest| newest.time >= last_change(&saves, &list)) {
-		return Ok(None);
-	}
 	std::fs::create_dir_all(dir)?;
 	// two backups in one second (a restore right after a start) take the next free second
 	let mut time = now().max(existing.first().map_or(0, |b| b.time + 1));
@@ -134,7 +146,7 @@ fn create_from(dir: &Path, saves: &Path, force: bool) -> Result<Option<Backup>> 
 	let name = format!("{time}.zip");
 	let target = dir.join(&name);
 	let partial = dir.join(format!("{time}.zip.part"));
-	let written = write_zip(&partial, &list).with_context(|| format!("backing up {}", saves.display()));
+	let written = write_zip(&partial, &list).with_context(|| format!("backing up {}", world.display()));
 	let skipped = match written {
 		Ok(skipped) => skipped,
 		Err(e) => {
@@ -143,7 +155,7 @@ fn create_from(dir: &Path, saves: &Path, force: bool) -> Result<Option<Backup>> 
 			return Err(e);
 		}
 	};
-	if force && !skipped.is_empty() {
+	if !skipped.is_empty() {
 		let _ = std::fs::remove_file(&partial);
 		bail!("有些存檔讀不到（{}），遊戲可能還開著。請先關掉遊戲再還原。", skipped.join("、"));
 	}
@@ -155,7 +167,7 @@ fn create_from(dir: &Path, saves: &Path, force: bool) -> Result<Option<Backup>> 
 
 /// Writes the files into a zip, stored as they are: region files are compressed already. Returns the
 /// files that could not be read, apart from the lock a running world holds.
-fn write_zip(target: &Path, list: &[(PathBuf, PathBuf)]) -> Result<Vec<String>> {
+pub fn write_zip(target: &Path, list: &[(PathBuf, PathBuf)]) -> Result<Vec<String>> {
 	let file = std::fs::File::create(target)?;
 	let mut zip = zip::ZipWriter::new(std::io::BufWriter::new(file));
 	let options = zip::write::SimpleFileOptions::default()
@@ -165,11 +177,7 @@ fn write_zip(target: &Path, list: &[(PathBuf, PathBuf)]) -> Result<Vec<String>> 
 	let mut skipped = vec![];
 	for (path, relative) in list {
 		buffer.clear();
-		let name = relative
-			.iter()
-			.map(|p| p.to_string_lossy().into_owned())
-			.collect::<Vec<_>>()
-			.join("/");
+		let name = kept::slashed(relative);
 		if std::fs::File::open(path).and_then(|mut f| f.read_to_end(&mut buffer)).is_err() {
 			// the game holds session.lock open while a world is loaded; it is no part of the world
 			if relative.file_name().is_none_or(|n| n != "session.lock") {
@@ -185,25 +193,31 @@ fn write_zip(target: &Path, list: &[(PathBuf, PathBuf)]) -> Result<Vec<String>> 
 }
 
 /// Removes all but the newest [`KEEP`] backups within [`BUDGET`], and anything a stopped backup left behind.
-fn prune_in(dir: &Path) {
+pub fn prune_in(dir: &Path) {
 	prune_to(dir, KEEP, BUDGET);
 }
 
 /// Keeps the newest `keep` backups, fewer when together they would take more than `budget`; the
-/// newest always stays.
+/// newest always stays. A pack several of them share takes its room once.
 fn prune_to(dir: &Path, keep: usize, budget: u64) {
 	let mut total: u64 = 0;
+	let mut counted = HashSet::new();
 	for (i, backup) in list_in(dir).iter().enumerate() {
-		total = total.saturating_add(backup.size);
+		for (part, size) in parts(dir, &backup.name, backup.size) {
+			if counted.insert(part) {
+				total = total.saturating_add(size);
+			}
+		}
 		if i >= keep || (i > 0 && total > budget) {
 			let _ = std::fs::remove_file(dir.join(&backup.name));
 		}
 	}
 	for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-		if entry.file_name().to_string_lossy().ends_with(".zip.part") {
+		if entry.file_name().to_string_lossy().ends_with(".part") {
 			let _ = std::fs::remove_file(entry.path());
 		}
 	}
+	kept::sweep(dir);
 }
 
 /// Puts a backup back in place of the worlds in `game_dir`. The worlds there now are backed up
@@ -215,12 +229,12 @@ pub fn restore(instance: &str, game_dir: &Path, name: &str) -> Result<()> {
 
 /// [`restore`] from a given backup folder.
 fn restore_in(dir: &Path, game_dir: &Path, name: &str) -> Result<()> {
-	restore_into(dir, &game_dir.join("saves"), name)
+	restore_into(dir, &game_dir.join("saves"), name, |dir, saves| kept::create(dir, saves, true))
 }
 
 /// Puts a backup from the backup folder `dir` back in place of the folder `saves` (every world, or one), the folder
-/// there now backed up first and swapped out by renaming.
-fn restore_into(dir: &Path, saves: &Path, name: &str) -> Result<()> {
+/// there now backed up first (`keep`) and swapped out by renaming.
+fn restore_into(dir: &Path, saves: &Path, name: &str, keep: impl Fn(&Path, &Path) -> Result<Option<Backup>>) -> Result<()> {
 	if time_of(name).is_none() {
 		bail!("這不是啟動器做的備份：{name}");
 	}
@@ -236,12 +250,17 @@ fn restore_into(dir: &Path, saves: &Path, name: &str) -> Result<()> {
 	aside.push(".replaced");
 	let aside = PathBuf::from(aside);
 	let _ = std::fs::remove_dir_all(&staging);
-	if let Err(e) = unpack(&source, &staging) {
+	let unpacked = if kept::is_list(name) {
+		kept::unpack_all(dir, name, &staging)
+	} else {
+		unpack(&source, &staging)
+	};
+	if let Err(e) = unpacked {
 		let _ = std::fs::remove_dir_all(&staging);
 		return Err(e.context(format!("unpacking {name}")));
 	}
 	if saves.exists() {
-		if let Err(e) = create_from(dir, &saves, true) {
+		if let Err(e) = keep(dir, &saves) {
 			let _ = std::fs::remove_dir_all(&staging);
 			return Err(e.context("backing up the worlds there now"));
 		}
@@ -274,16 +293,21 @@ pub fn list_world(instance: &str, world: &str) -> Vec<Backup> {
 
 /// Backs up one world of `game_dir` now, whether or not it changed.
 pub fn create_world(instance: &str, game_dir: &Path, world: &str) -> Result<Option<Backup>> {
-	create_from(&world_folder(instance, world), &game_dir.join("saves").join(world), true)
+	create_one(&world_folder(instance, world), &game_dir.join("saves").join(world))
 }
 
 /// Puts a backup of one world back in its place, the world there now backed up first; the other worlds stay as they are.
 pub fn restore_world(instance: &str, game_dir: &Path, world: &str, name: &str) -> Result<()> {
-	restore_into(&world_folder(instance, world), &game_dir.join("saves").join(world), name)
+	restore_into(
+		&world_folder(instance, world),
+		&game_dir.join("saves").join(world),
+		name,
+		create_one,
+	)
 }
 
 /// Unpacks a backup into `into`, refusing any entry that would land outside it.
-fn unpack(zip_path: &Path, into: &Path) -> Result<()> {
+pub fn unpack(zip_path: &Path, into: &Path) -> Result<()> {
 	let mut archive = zip::ZipArchive::new(std::fs::File::open(zip_path)?)?;
 	std::fs::create_dir_all(into)?;
 	for i in 0..archive.len() {
@@ -312,7 +336,18 @@ mod tests {
 	#[test]
 	fn only_plain_backup_names_are_taken() {
 		assert_eq!(time_of("1764500000.zip"), Some(1_764_500_000));
-		for bad in ["../1.zip", "1.zip/..", "abc.zip", ".zip", "1.zip.part", "1764500000", "1 .zip"] {
+		assert_eq!(time_of("1764500000.json"), Some(1_764_500_000));
+		for bad in [
+			"../1.zip",
+			"1.zip/..",
+			"abc.zip",
+			".zip",
+			"1.zip.part",
+			"1764500000",
+			"1 .zip",
+			"1.zip.json",
+			"../1.json",
+		] {
 			assert_eq!(time_of(bad), None, "{bad}");
 		}
 	}
@@ -351,11 +386,11 @@ mod tests {
 		std::fs::create_dir_all(&world).unwrap();
 		std::fs::write(world.join("level.dat"), b"first").unwrap();
 
-		let first = create_in(&store, &game, false).unwrap().expect("a first backup");
+		let first = create_in(&store, &game).unwrap().expect("a first backup");
 		// nothing changed since, so no second copy
-		assert!(create_in(&store, &game, false).unwrap().is_none());
+		assert!(create_in(&store, &game).unwrap().is_none());
 		for _ in 0..6 {
-			create_in(&store, &game, true).unwrap().expect("a forced backup");
+			kept::create(&store, &game.join("saves"), true).unwrap().expect("a forced backup");
 		}
 		let kept = list_in(&store);
 		assert_eq!(kept.len(), KEEP);
@@ -373,11 +408,77 @@ mod tests {
 		// the worlds that were replaced are in the newest backup now
 		let newest = &list_in(&store)[0];
 		let undo = root.join("undo");
-		unpack(&store.join(&newest.name), &undo).unwrap();
+		kept::unpack_all(&store, &newest.name, &undo).unwrap();
 		assert_eq!(std::fs::read(undo.join("World").join("level.dat")).unwrap(), b"changed");
 
 		assert!(restore_in(&store, &game, "../evil.zip").is_err());
 		assert!(restore_in(&store, &game, "1.zip").is_err());
+		let _ = std::fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn one_zip_of_everything_from_before_still_counts_and_restores() {
+		let root = scratch("older");
+		let (game, store) = (root.join("game"), root.join("backups"));
+		let world = game.join("saves").join("World");
+		std::fs::create_dir_all(&world).unwrap();
+		std::fs::create_dir_all(&store).unwrap();
+		std::fs::write(world.join("level.dat"), b"first").unwrap();
+		let older = format!("{}.zip", now() + 60);
+		write_zip(&store.join(&older), &files(&game.join("saves"))).unwrap();
+		assert!(create_in(&store, &game).unwrap().is_none(), "nobody has played since it was made");
+
+		// a day later the world has been played, and is packed the new way beside it
+		std::fs::write(world.join("level.dat"), b"changed").unwrap();
+		let file = std::fs::File::options().write(true).open(world.join("level.dat")).unwrap();
+		file.set_modified(SystemTime::now() + std::time::Duration::from_hours(24)).unwrap();
+		drop(file);
+		let newer = create_in(&store, &game).unwrap().expect("a backup");
+		assert!(kept::is_list(&newer.name));
+		assert_eq!(
+			list_in(&store).iter().map(|b| b.name.clone()).collect::<Vec<_>>(),
+			vec![newer.name, older.clone()]
+		);
+
+		restore_in(&store, &game, &older).unwrap();
+		assert_eq!(std::fs::read(world.join("level.dat")).unwrap(), b"first");
+		let _ = std::fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_backup_missing_a_pack_leaves_the_worlds_alone() {
+		let root = scratch("missing-pack");
+		let (game, store) = (root.join("game"), root.join("backups"));
+		let world = game.join("saves").join("World");
+		std::fs::create_dir_all(&world).unwrap();
+		std::fs::write(world.join("level.dat"), b"now").unwrap();
+		let made = create_in(&store, &game).unwrap().unwrap();
+		std::fs::remove_dir_all(store.join("kept")).unwrap();
+		assert!(restore_in(&store, &game, &made.name).is_err());
+		assert_eq!(std::fs::read(world.join("level.dat")).unwrap(), b"now");
+		assert!(!game.join("saves.restoring").exists());
+		let _ = std::fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_pack_several_backups_share_takes_its_room_once() {
+		let root = scratch("shared-room");
+		let (saves, store) = (root.join("saves"), root.join("backups"));
+		std::fs::create_dir_all(saves.join("Big")).unwrap();
+		std::fs::create_dir_all(saves.join("Small")).unwrap();
+		std::fs::write(saves.join("Big").join("region.mca"), vec![7u8; 100_000]).unwrap();
+		for turn in 0..4usize {
+			std::fs::write(saves.join("Small").join("level.dat"), vec![1u8; 10 + turn]).unwrap();
+			kept::create(&store, &saves, false).unwrap().unwrap();
+		}
+		// four copies of the big world would not fit, one shared by all four does
+		prune_to(&store, KEEP, 150_000);
+		assert_eq!(list_in(&store).len(), 4);
+		prune_to(&store, KEEP, 50_000);
+		assert_eq!(list_in(&store).len(), 1, "the newest stays whatever it takes");
+		let out = root.join("out");
+		kept::unpack_all(&store, &list_in(&store)[0].name, &out).unwrap();
+		assert_eq!(std::fs::read(out.join("Big").join("region.mca")).unwrap().len(), 100_000);
 		let _ = std::fs::remove_dir_all(&root);
 	}
 
@@ -392,10 +493,10 @@ mod tests {
 		std::fs::write(other.join("level.dat"), b"other").unwrap();
 		let store = root.join("backups").join("worlds").join("Kept");
 
-		let first = create_from(&store, &kept, true).unwrap().expect("a backup of one world");
+		let first = create_one(&store, &kept).unwrap().expect("a backup of one world");
 		std::fs::write(kept.join("level.dat"), b"changed").unwrap();
 		std::fs::write(other.join("level.dat"), b"other, later").unwrap();
-		restore_into(&store, &kept, &first.name).unwrap();
+		restore_into(&store, &kept, &first.name, create_one).unwrap();
 
 		assert_eq!(std::fs::read(kept.join("level.dat")).unwrap(), b"first");
 		// the world beside it is left exactly as it was
