@@ -690,17 +690,6 @@ async function main() {
 	main.value = state.mistinn_version;
 	main.textContent = `${state.mistinn_version} · 霧宿：追放`;
 	select.append(main);
-	try {
-		for (const v of await invoke("versions")) {
-			if (v === state.mistinn_version) continue;
-			const o = document.createElement("option");
-			o.value = v;
-			o.textContent = `${v} · 一般遊玩`;
-			select.append(o);
-		}
-	} catch {
-		showError("無法取得版本清單，請檢查網路。");
-	}
 	select.addEventListener("change", onVersionChange);
 	onVersionChange();
 
@@ -739,6 +728,7 @@ async function main() {
 	$("presets").addEventListener("click", renderAdvanced);
 	$("news-toggle").addEventListener("click", () => setNewsOpen($("news-body").hidden));
 
+	listVersions();
 	checkForUpdate();
 	loadNews();
 	tellOfFrostsilver();
@@ -755,6 +745,24 @@ async function main() {
 		if (log.textContent.length > 200000) log.textContent = log.textContent.slice(-150000);
 		log.scrollTop = log.scrollHeight;
 	});
+}
+
+/**
+ * Adds the other versions to the picker once the list has come. Nothing waits for it: the list is asked for over the
+ * network, and until every button was tied up the one that starts the game did nothing.
+ */
+async function listVersions() {
+	try {
+		for (const v of await invoke("versions")) {
+			if (v === state.mistinn_version) continue;
+			const o = document.createElement("option");
+			o.value = v;
+			o.textContent = `${v} · 一般遊玩`;
+			$("version").append(o);
+		}
+	} catch {
+		showError("無法取得版本清單，請檢查網路。");
+	}
 }
 
 /**
