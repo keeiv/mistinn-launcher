@@ -136,14 +136,36 @@ pub async fn run(
 	stage("version")(0, 1);
 	let version = mojang::version_json(id).await?;
 
-	let java = if request.advanced.java_path.is_empty() {
-		let component = java::component_of(&version);
-		java::ensure(&component, stage("java")).await?
-	} else {
-		let own = settings::java_path(&request.advanced.java_path).map_err(anyhow::Error::msg)?;
-		log(format!("[launcher] using the player's own Java: {}", own.display()));
-		own
+	let mut settings = presets::settings(request.preset, hw);
+	if woodland {
+		// the mist that closes the valley is drawn by the mod, and Complementary draws its own over it
+		settings.shaders = false;
+	}
+	// what has to be asked for over the network before a start, none of it waiting for the rest: Java, the loader, and
+	// the builds of the launcher's own set of mods
+	let java = async {
+		if request.advanced.java_path.is_empty() {
+			let component = java::component_of(&version);
+			java::ensure(&component, stage("java")).await
+		} else {
+			let own = settings::java_path(&request.advanced.java_path).map_err(anyhow::Error::msg)?;
+			log(format!("[launcher] using the player's own Java: {}", own.display()));
+			Ok(own)
+		}
 	};
+	let fabric = async {
+		if frost {
+			return Ok(None);
+		}
+		fabric::find(id).await
+	};
+	let builds = async {
+		if frost || (!mistinn && !request.advanced.auto_mods) {
+			return Ok(pack::Builds::default());
+		}
+		Ok(pack::look_up(id, mistinn, &settings).await)
+	};
+	let (java, fabric, builds) = tokio::try_join!(java, fabric, builds)?;
 
 	// the loader on top of vanilla: NeoForge for the frostsilver edition (installed once with its
 	// own installer), Fabric for everything else that Fabric supports
@@ -152,11 +174,8 @@ pub async fn run(
 		neoforge::ensure(&java, log.clone()).await?;
 		stage("loader")(1, 1);
 		Some(neoforge::profile()?)
-	} else if fabric::supports(id).await.unwrap_or(false) {
-		let loader = fabric::latest_loader(id).await?;
-		Some(fabric::profile(id, &loader).await?)
 	} else {
-		None
+		fabric
 	};
 
 	let libs = mojang::libraries(&version);
@@ -177,11 +196,6 @@ pub async fn run(
 
 	let game_dir = paths::instance(&instance);
 	std::fs::create_dir_all(&game_dir)?;
-	let mut settings = presets::settings(request.preset, hw);
-	if woodland {
-		// the mist that closes the valley is drawn by the mod, and Complementary draws its own over it
-		settings.shaders = false;
-	}
 	if frost {
 		// the frostsilver mod: its newest release this launcher can play, else the release of the
 		// version built in
@@ -236,7 +250,7 @@ pub async fn run(
 			log("[launcher] own mods only: none of the launcher's set installed".to_string());
 			stage("mods")(1, 1);
 		} else {
-			let plan = pack::resolve(id, mistinn, &settings, &cache, &bundled).await?;
+			let plan = pack::resolve(mistinn, &settings, &builds, &cache, &bundled).await?;
 			pack::install(&plan, &game_dir, &cache, &bundled, stage("mods")).await?;
 			if !plan.missing.is_empty() {
 				log(format!(
