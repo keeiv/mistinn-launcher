@@ -1,9 +1,10 @@
 //! Downloads: one shared HTTP client, files checked against their SHA-1, many at once. A file that matched once is
 //! not read again until it changes: see `verified`.
 
-use crate::verified;
+use crate::{paths, verified};
 use anyhow::{bail, Context, Result};
 use futures::stream::{self, StreamExt};
+use serde_json::Value;
 use sha1::{Digest, Sha1};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,6 +18,8 @@ pub const USER_AGENT: &str = concat!(
 );
 /// How many files are downloaded at once.
 const PARALLEL: usize = 16;
+/// How long a service may take over a question it has answered before; after that the last answer is used.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(10);
 /// How many times a download is tried before giving up.
 const RETRIES: usize = 3;
 
@@ -40,6 +43,43 @@ pub async fn json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T> {
 		bail!("GET {url}: HTTP {}", response.status());
 	}
 	response.json::<T>().await.with_context(|| format!("JSON from {url}"))
+}
+
+/// Fetches a JSON document and keeps it. When nobody answers, or not in time, the last answer stands in, so that what
+/// is installed can be played with no network at all, or while one of the services is away.
+pub async fn remembered(url: &str) -> Result<Value> {
+	remembered_in(&paths::answers(), url).await
+}
+
+/// [`remembered`], with the answers kept in `folder`.
+async fn remembered_in(folder: &Path, url: &str) -> Result<Value> {
+	let file = folder.join(format!("{}.json", hex::encode(Sha1::digest(url))));
+	let last = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+	let Some(last) = last else {
+		let answer = json::<Value>(url).await?;
+		keep(&file, &answer);
+		return Ok(answer);
+	};
+	match tokio::time::timeout(PATIENCE, json::<Value>(url)).await {
+		Ok(Ok(answer)) => {
+			if answer != last {
+				keep(&file, &answer);
+			}
+			Ok(answer)
+		}
+		_ => Ok(last),
+	}
+}
+
+/// Writes an answer down, whole or not at all. One that cannot be written is only asked for again next time.
+fn keep(file: &Path, answer: &Value) {
+	let partial = file.with_extension("part");
+	if let Some(folder) = file.parent() {
+		let _ = std::fs::create_dir_all(folder);
+	}
+	if std::fs::write(&partial, answer.to_string()).is_ok() {
+		let _ = std::fs::rename(&partial, file);
+	}
 }
 
 /// One file to fetch. `sha1` is checked when given; an existing file that matches is kept.
@@ -151,4 +191,43 @@ pub async fn fetch_all(items: Vec<Download>, progress: impl Fn(usize, usize) + S
 		bail!("{} of {total} downloads failed; first: {}", failures.len(), failures[0]);
 	}
 	Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+	/// A service that answers as many questions as it is given answers, then is gone.
+	async fn service(answers: Vec<&'static str>) -> (String, tokio::task::JoinHandle<()>) {
+		let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let url = format!("http://{}/list", listener.local_addr().unwrap());
+		let gone = tokio::spawn(async move {
+			for answer in answers {
+				let (mut asked, _) = listener.accept().await.unwrap();
+				let mut question = [0; 2048];
+				let _ = asked.read(&mut question).await.unwrap();
+				let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", answer.len());
+				asked.write_all(format!("{head}{answer}").as_bytes()).await.unwrap();
+			}
+		});
+		(url, gone)
+	}
+
+	/// The newest answer is used while there is one; once nobody answers, the last one is.
+	#[tokio::test]
+	async fn the_last_answer_stands_in() {
+		let folder = std::env::temp_dir().join(format!("mistinn-answers-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&folder);
+		let (url, gone) = service(vec!["[1]", "[2]", "<html>sign in to the hotel</html>"]).await;
+		assert_eq!(remembered_in(&folder, &url).await.unwrap(), serde_json::json!([1]));
+		assert_eq!(remembered_in(&folder, &url).await.unwrap(), serde_json::json!([2]));
+		// a page that is not an answer is not kept as one
+		assert_eq!(remembered_in(&folder, &url).await.unwrap(), serde_json::json!([2]));
+		gone.await.unwrap();
+		assert_eq!(remembered_in(&folder, &url).await.unwrap(), serde_json::json!([2]));
+		// another question was never answered, and nothing stands in for it
+		assert!(remembered_in(&folder, &format!("{url}/other")).await.is_err());
+		let _ = std::fs::remove_dir_all(&folder);
+	}
 }

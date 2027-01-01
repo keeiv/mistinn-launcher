@@ -25,9 +25,11 @@ use std::path::Path;
 /// Modrinth's API.
 const API: &str = "https://api.modrinth.com/v2";
 
+/// The mod nearly every other one needs, 霧宿 too.
+pub const API_MOD: &str = "fabric-api";
 /// Mods every instance gets (when Modrinth has a build for the version).
 const CORE: &[&str] = &[
-	"fabric-api",
+	API_MOD,
 	"sodium",
 	"sodium-extra",
 	"reeses-sodium-options",
@@ -176,11 +178,11 @@ pub async fn look_up(game_version: &str, mistinn: bool, settings: &Settings) -> 
 /// betas, then alphas.
 async fn candidates(project: &str, game_version: &str, loader: &str) -> Vec<(Value, Value)> {
 	let url = format!("{API}/project/{project}/version?loaders=%5B%22{loader}%22%5D&game_versions=%5B%22{game_version}%22%5D");
-	let mut answer = net::json::<Value>(&url).await;
+	let mut answer = net::remembered(&url).await;
 	if answer.is_err() {
 		// a mod nobody answered for is left out of the game, so one lost answer is asked for again
 		tokio::time::sleep(std::time::Duration::from_millis(400)).await;
-		answer = net::json::<Value>(&url).await;
+		answer = net::remembered(&url).await;
 	}
 	let Ok(versions) = answer else {
 		return vec![];
@@ -211,9 +213,8 @@ async fn candidates(project: &str, game_version: &str, loader: &str) -> Vec<(Val
 /// is none.
 async fn latest(project: &str, game_version: &str, loader: &str) -> Result<Option<(Value, Value)>> {
 	let url = format!("{API}/project/{project}/version?loaders=%5B%22{loader}%22%5D&game_versions=%5B%22{game_version}%22%5D");
-	let versions: Value = match net::json(&url).await {
-		Ok(v) => v,
-		Err(_) => return Ok(None),
+	let Ok(versions) = net::remembered(&url).await else {
+		return Ok(None);
 	};
 	let list = versions.as_array().cloned().unwrap_or_default();
 	// prefer a release, then a beta, then anything

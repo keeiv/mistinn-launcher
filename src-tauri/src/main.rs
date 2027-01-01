@@ -487,15 +487,23 @@ async fn play(
 	state.output.lock().unwrap().clear();
 	*state.last_crash.lock().unwrap() = None;
 	let result = async {
-		let mut chosen = state
+		let chosen = state
 			.accounts
 			.lock()
 			.unwrap()
 			.get(account)
 			.cloned()
 			.ok_or("choose an account first")?;
-		if matches!(chosen, Account::Microsoft { .. }) {
-			chosen = auth::refresh(&chosen).await.map_err(|e| format!("{e:#}"))?;
+		let sign_in_app = app.clone();
+		let sign_in = async {
+			if !matches!(chosen, Account::Microsoft { .. }) {
+				return Ok(chosen);
+			}
+			let Some(chosen) = auth::for_start(&chosen).await? else {
+				let line = "[launcher] the sign-in could not be reached: playing as last signed in";
+				let _ = sign_in_app.emit("game-log", line);
+				return Ok(chosen);
+			};
 			{
 				let mut accounts = state.accounts.lock().unwrap();
 				if let Some(slot) = accounts.get_mut(account) {
@@ -507,12 +515,12 @@ async fn play(
 			if let Account::Microsoft { uuid, access_token, .. } = &chosen {
 				let _ = wardrobe::fetch(uuid, access_token).await;
 			}
-		}
+			Ok(chosen)
+		};
 		let request = launch::Request {
 			version,
 			edition,
 			preset,
-			account: chosen,
 			bundled: bundled_mods()?,
 			mod_updates: true,
 			invite,
@@ -523,6 +531,7 @@ async fn play(
 		let log_app = app.clone();
 		let outcome = launch::run(
 			request,
+			sign_in,
 			&state.hardware,
 			move |p| {
 				let _ = progress_app.emit("progress", p);
@@ -853,7 +862,6 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 			version,
 			edition,
 			preset,
-			account,
 			bundled,
 			mod_updates: edition == launch::Edition::Woodland && !given,
 			invite: args.get(7).and_then(|code| invite::parse(code)),
@@ -864,6 +872,7 @@ fn selftest(args: &[String]) -> anyhow::Result<()> {
 				..Advanced::default()
 			},
 		},
+		async { Ok(account) },
 		&hw,
 		|p| {
 			if p.done == p.total || p.done % 500 == 0 {

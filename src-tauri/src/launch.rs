@@ -10,6 +10,7 @@ use anyhow::{Context, Result};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashSet;
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -44,14 +45,12 @@ pub struct Progress {
 	pub total: usize,
 }
 
-/// What to start: a game version, a way to play, an account and the mod jars that come with the
-/// launcher.
+/// What to start: a game version, a way to play and the mod jars that come with the launcher.
 pub struct Request {
 	pub version: String,
 	/// What to play: the gilded (Fabric) or the frostsilver (`NeoForge`) edition of 霧宿：追放, or 霧宿：森語.
 	pub edition: Edition,
 	pub preset: Preset,
-	pub account: Account,
 	/// The 霧宿 mod jars shipped with the launcher.
 	pub bundled: Vec<PathBuf>,
 	/// Whether a newer 霧宿 release may replace those jars: on for the window, off for a self-test,
@@ -113,6 +112,7 @@ pub fn instance_id(version: &str) -> String {
 /// `log` game output.
 pub async fn run(
 	request: Request,
+	account: impl Future<Output = Result<Account>>,
 	hw: &Hardware,
 	report: impl Fn(Progress) + Send + Sync + Clone + 'static,
 	log: impl Fn(String) + Send + Sync + Clone + 'static,
@@ -147,8 +147,8 @@ pub async fn run(
 		// the mist that closes the valley is drawn by the mod, and Complementary draws its own over it
 		settings.shaders = false;
 	}
-	// what has to be asked for over the network before a start, none of it waiting for the rest: Java, the loader, and
-	// the builds of the launcher's own set of mods
+	// what has to be asked for over the network before a start, none of it waiting for the rest: Java, the loader, the
+	// builds of the launcher's own set of mods, and the account's sign-in
 	let java = async {
 		if request.advanced.java_path.is_empty() {
 			let component = java::component_of(&version);
@@ -171,7 +171,10 @@ pub async fn run(
 		}
 		Ok(pack::look_up(id, mistinn, &settings).await)
 	};
-	let (java, fabric, builds) = tokio::try_join!(java, fabric, builds)?;
+	let (java, fabric, builds, account) = tokio::try_join!(java, fabric, builds, account)?;
+	if mistinn && !frost && fabric.is_none() {
+		anyhow::bail!("Fabric 說它還不支援 {id}，遊戲先不打開，免得世界少了模組。");
+	}
 
 	// the loader on top of vanilla: NeoForge for the frostsilver edition (installed once with its
 	// own installer), Fabric for everything else that Fabric supports
@@ -257,6 +260,10 @@ pub async fn run(
 			stage("mods")(1, 1);
 		} else {
 			let plan = pack::resolve(mistinn, &settings, &builds, &cache, &bundled).await?;
+			if mistinn && plan.missing.iter().any(|m| m == pack::API_MOD) {
+				// going on would clear away the mods already there and start a game that cannot load
+				anyhow::bail!("模組網站（Modrinth）沒有回應，遊戲還少幾個必要的模組。請檢查網路，過一會兒再試一次。");
+			}
 			pack::install(&plan, &game_dir, &cache, &bundled, stage("mods")).await?;
 			if !plan.missing.is_empty() {
 				log(format!(
@@ -303,15 +310,15 @@ pub async fn run(
 	// world; on other versions a resource pack in place of the default skins
 	let mut skin_args: Vec<String> = vec![];
 	if exile {
-		let mut skin = crate::skin::for_mod(&game_dir, &request.account)?;
-		if let Account::Microsoft { uuid, .. } = &request.account {
+		let mut skin = crate::skin::for_mod(&game_dir, &account)?;
+		if let Account::Microsoft { uuid, .. } = &account {
 			// a room asks nobody for an account, so the mod is handed what this one wears, to show the others
 			let (worn, cape) = crate::wardrobe::for_mod(uuid);
 			skin = worn;
 			if let Some(cape) = cape {
 				skin_args.push(format!("-Dmistinn.cape={}", cape.display()));
 			}
-			if let Some(earlier) = request.account.earlier() {
+			if let Some(earlier) = account.earlier() {
 				// who the worlds knew this player as before they signed in: their things are kept under it
 				skin_args.push(format!("-Dmistinn.identity.name={}", earlier.name));
 				skin_args.push(format!("-Dmistinn.identity.uuid={}", earlier.uuid));
@@ -323,7 +330,7 @@ pub async fn run(
 			skin_args.push(format!("-Dmistinn.skin.slim={slim}"));
 			log("[launcher] skin handed to the mod".to_string());
 		}
-	} else if crate::skin::apply(&game_dir, &request.account)? {
+	} else if crate::skin::apply(&game_dir, &account)? {
 		log("[launcher] offline skin pack on".to_string());
 	}
 
@@ -352,7 +359,7 @@ pub async fn run(
 		.collect::<Vec<_>>()
 		.join(separator);
 
-	let (name, uuid, token, user_type) = match &request.account {
+	let (name, uuid, token, user_type) = match &account {
 		Account::Microsoft {
 			name, uuid, access_token, ..
 		} => (name.clone(), uuid.clone(), access_token.clone(), "msa"),
