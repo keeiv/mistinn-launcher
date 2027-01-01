@@ -12,6 +12,7 @@ mod gate;
 mod hardware;
 mod invite;
 mod java;
+mod kept;
 mod launch;
 mod library;
 mod modupdate;

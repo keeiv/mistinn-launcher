@@ -253,7 +253,7 @@ pub async fn run(
 		stage("backup")(0, 1);
 		let instance = instance.clone();
 		let dir = game_dir.clone();
-		match tokio::task::spawn_blocking(move || backup::create(&instance, &dir, false)).await? {
+		match tokio::task::spawn_blocking(move || backup::create(&instance, &dir)).await? {
 			Ok(Some(made)) => log(format!("[launcher] worlds backed up: {} ({} bytes)", made.name, made.size)),
 			Ok(None) => {}
 			// a failed backup is no reason to keep the player from playing
