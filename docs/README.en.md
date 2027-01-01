@@ -101,7 +101,7 @@ At start the launcher asks GitHub for its latest release and compares it with th
 
 Only builds downloaded from Releases look for updates; a build of your own never does. 0.1.0 does not have this yet: download 0.1.1 or later by hand once.
 
-The mod updates itself too. Before each start the launcher looks for a full release of the mod newer than the one built in. It downloads it, checks it against the SHA-256 GitHub records, and makes sure it is still made for this game version before using it. When GitHub cannot be reached, or the new mod asks for another game version, the newest copy already at hand is used. Fetched mods live in `.mistinn/mod-updates`, the newest one of each only. The next launcher release builds the new Exile mod in as well.
+The mod updates itself too. Before each start the launcher looks for a full release of the mod newer than the one built in. It downloads it (only what the copy at hand does not hold already, most often a few megabytes), checks the whole of it against the SHA-256 GitHub records, and makes sure it is still made for this game version before using it. When GitHub cannot be reached, or the new mod asks for another game version, the newest copy already at hand is used. Fetched mods live in `.mistinn/mod-updates`, the newest one of each only. The next launcher release builds the new Exile mod in as well.
 
 Woodland is not built into the launcher. It always comes from [its own releases](https://github.com/keeiv/mistinn-woodland/releases), checked in the same way, so a new version of it does not wait for a new launcher.
 

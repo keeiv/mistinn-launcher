@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// File name the bundled mod is written out under: its version comes from `resources/mods/mistinn.version` (see build.rs).
 pub const MISTINN_JAR_NAME: &str = concat!("mistinn-", env!("MISTINN_MOD_VERSION"), ".jar");
 /// The mod jar itself, compiled into the binary.
-const MISTINN_JAR: &[u8] = include_bytes!("../resources/mods/mistinn.jar");
+pub const MISTINN_JAR: &[u8] = include_bytes!("../resources/mods/mistinn.jar");
 /// File name Rust Anchor Kit is written out under, its version from `resources/mods/anchorkit.version`. It never
 /// starts with "mistinn": the frostsilver install clears those out of the mods folder.
 pub const KIT_JAR_NAME: &str = concat!("anchorkit-", env!("ANCHORKIT_VERSION"), ".jar");
