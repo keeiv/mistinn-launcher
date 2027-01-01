@@ -210,6 +210,14 @@ pub fn offline(name: &str) -> Result<Account> {
 mod tests {
 	use super::*;
 
+	/// No network and a refused sign-in are told apart, however deep in the error the first cause lies.
+	#[tokio::test]
+	async fn a_refusal_is_not_a_missing_network() {
+		let away = net::client().get("http://127.0.0.1:9").send().await.unwrap_err();
+		assert!(unreached(&anyhow::Error::from(away).context("Xbox Live")));
+		assert!(!unreached(&anyhow!("please sign in to Microsoft again")));
+	}
+
 	fn signed_in(earlier: Option<Earlier>) -> Account {
 		Account::Microsoft {
 			name: "Signed_In".into(),
@@ -403,6 +411,23 @@ pub async fn refresh(account: &Account) -> Result<Account> {
 	Ok(minecraft_login(access, refresh).await?.carrying_on(account))
 }
 
+/// Renews an account for a start; `None` when nobody could be reached. The account then plays as it was last signed
+/// in: the player's own worlds need no sign-in, only joining somebody else does.
+pub async fn for_start(account: &Account) -> Result<Option<Account>> {
+	match refresh(account).await {
+		Err(e) if unreached(&e) => Ok(None),
+		renewed => renewed.map(Some),
+	}
+}
+
+/// Whether a request failed for want of a network, rather than by what the service answered.
+fn unreached(error: &anyhow::Error) -> bool {
+	error
+		.chain()
+		.filter_map(|cause| cause.downcast_ref::<reqwest::Error>())
+		.any(|e| e.is_connect() || e.is_timeout())
+}
+
 async fn post_json(url: &str, body: Value) -> Result<Value> {
 	let response = net::client()
 		.post(url)
@@ -453,7 +478,7 @@ async fn minecraft_login(ms_access: &str, refresh: &str) -> Result<Account> {
 		json!({ "identityToken": format!("XBL3.0 x={uhs};{xsts_token}") }),
 	)
 	.await
-	.map_err(|e| anyhow!("{e:#} (a 403 here means the launcher's Azure app is not yet approved for Minecraft)"))?;
+	.context("a 403 here means the launcher's Azure app is not yet approved for Minecraft")?;
 	let token = mc["access_token"].as_str().context("Minecraft token")?.to_string();
 	let expires_in = mc["expires_in"].as_u64().unwrap_or(86400);
 	let profile = net::client()

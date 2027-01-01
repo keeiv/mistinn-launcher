@@ -46,6 +46,7 @@
   "data_paths": [
     ".mistinn",
     "accounts.dat",
+    "answers",
     "assets",
     "backups",
     "instances",

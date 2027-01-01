@@ -26,6 +26,11 @@ pub fn versions() -> PathBuf {
 	root().join("versions")
 }
 
+/// Where the last answers of the services a start asks are kept.
+pub fn answers() -> PathBuf {
+	root().join("answers")
+}
+
 /// Where the Java runtimes are installed.
 pub fn runtimes() -> PathBuf {
 	root().join("runtimes")

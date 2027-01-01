@@ -44,7 +44,7 @@ pub fn java_exe(component: &str) -> PathBuf {
 
 /// Downloads (or checks) the runtime and returns the java executable.
 pub async fn ensure(component: &str, progress: impl Fn(usize, usize) + Send + Sync + 'static) -> Result<PathBuf> {
-	let all: Value = net::json(RUNTIMES).await?;
+	let all = net::remembered(RUNTIMES).await?;
 	let entry = all
 		.pointer(&format!("/{}/{component}/0", platform()))
 		.ok_or_else(|| anyhow!("no {component} runtime for {}", platform()))?;
@@ -52,8 +52,16 @@ pub async fn ensure(component: &str, progress: impl Fn(usize, usize) + Send + Sy
 		.pointer("/manifest/url")
 		.and_then(|u| u.as_str())
 		.context("runtime manifest url")?;
-	let manifest: Value = net::json(manifest_url).await?;
 	let root = paths::runtimes().join(component);
+	// its address and its SHA-1 change with it, so the one on disk is not asked for again
+	let kept = paths::runtimes().join(format!("{component}.json"));
+	let list = Download {
+		url: manifest_url.to_string(),
+		path: kept.clone(),
+		sha1: entry.pointer("/manifest/sha1").and_then(|s| s.as_str()).map(String::from),
+	};
+	net::fetch_all(vec![list], |_, _| {}).await?;
+	let manifest: Value = serde_json::from_str(&std::fs::read_to_string(&kept)?)?;
 	let mut downloads = vec![];
 	for (relative, file) in manifest.get("files").and_then(|f| f.as_object()).into_iter().flatten() {
 		let target = root.join(relative);
