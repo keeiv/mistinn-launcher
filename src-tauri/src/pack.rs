@@ -15,6 +15,7 @@ mod compat;
 use crate::net::{self, Download};
 use crate::presets::Settings;
 use anyhow::{bail, Result};
+use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -95,11 +96,93 @@ pub fn wanted(mistinn: bool, settings: &Settings) -> Vec<&'static str> {
 	list
 }
 
+/// Everything Modrinth has of the mods an instance wants and of the mods those require, asked for all at once: one
+/// after another, a start spent its first seconds waiting for each answer in turn.
+#[derive(Default)]
+pub struct Builds {
+	/// The builds of each project, by the name it was asked for.
+	projects: HashMap<String, Vec<(Value, Value)>>,
+	/// The name each project was asked for, by its Modrinth id: a mod is wanted by name and required by id.
+	names: HashMap<String, String>,
+	/// The shader pack, for the way to play that has one.
+	shader: Option<Resolved>,
+}
+
+impl Builds {
+	/// The name a project goes by here, whether it is given by name or by id.
+	fn name<'a>(&'a self, project: &'a str) -> &'a str {
+		self.names.get(project).map_or(project, String::as_str)
+	}
+
+	/// Takes in the builds found for the projects of one round, and gives the projects they require that nobody has
+	/// asked for yet.
+	fn take(&mut self, round: Vec<String>, found: Vec<Vec<(Value, Value)>>) -> Vec<String> {
+		let mut wanted: Vec<String> = vec![];
+		for (project, options) in round.into_iter().zip(found) {
+			if let Some((newest, _)) = options.first() {
+				if let Some(id) = newest.get("project_id").and_then(|p| p.as_str()) {
+					self.names.entry(id.to_string()).or_insert_with(|| project.clone());
+				}
+				wanted.extend(required(newest));
+			}
+			self.projects.insert(project, options);
+		}
+		let mut once = HashSet::new();
+		wanted.retain(|p| !self.projects.contains_key(self.name(p)) && once.insert(p.clone()));
+		wanted
+	}
+}
+
+/// The ids of the projects a build requires.
+fn required(version: &Value) -> Vec<String> {
+	version
+		.get("dependencies")
+		.and_then(|d| d.as_array())
+		.into_iter()
+		.flatten()
+		.filter(|dep| dep.get("dependency_type").and_then(|t| t.as_str()) == Some("required"))
+		.filter_map(|dep| dep.get("project_id").and_then(|p| p.as_str()).map(String::from))
+		.collect()
+}
+
+/// Asks Modrinth for the builds of every wanted mod for the game version, and then of every mod those require.
+pub async fn look_up(game_version: &str, mistinn: bool, settings: &Settings) -> Builds {
+	let mods = async {
+		let mut builds = Builds::default();
+		let mut round: Vec<String> = wanted(mistinn, settings).iter().map(std::string::ToString::to_string).collect();
+		while !round.is_empty() {
+			let found = join_all(round.iter().map(|project| candidates(project, game_version, "fabric"))).await;
+			round = builds.take(round, found);
+		}
+		builds
+	};
+	let shader = async {
+		if !settings.shaders {
+			return None;
+		}
+		latest(SHADER_PACK, game_version, "iris")
+			.await
+			.ok()
+			.flatten()
+			.map(|(v, f)| resolved(SHADER_PACK, &v, &f))
+			.filter(|r| safe_file_name(&r.file) && r.file.starts_with(SHADER_FILE) && !r.url.is_empty())
+	};
+	let (mut builds, shader) = tokio::join!(mods, shader);
+	builds.shader = shader;
+	builds
+}
+
 /// Every build of a project for the game version with its main file: releases newest first, then
 /// betas, then alphas.
 async fn candidates(project: &str, game_version: &str, loader: &str) -> Vec<(Value, Value)> {
 	let url = format!("{API}/project/{project}/version?loaders=%5B%22{loader}%22%5D&game_versions=%5B%22{game_version}%22%5D");
-	let Ok(versions) = net::json::<Value>(&url).await else {
+	let mut answer = net::json::<Value>(&url).await;
+	if answer.is_err() {
+		// a mod nobody answered for is left out of the game, so one lost answer is asked for again
+		tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+		answer = net::json::<Value>(&url).await;
+	}
+	let Ok(versions) = answer else {
 		return vec![];
 	};
 	let list = versions.as_array().cloned().unwrap_or_default();
@@ -179,10 +262,10 @@ fn resolved(slug: &str, version: &Value, file: &Value) -> Resolved {
 	}
 }
 
-/// Finds a build of every wanted mod, and of each mod they require, for the game version: the
+/// Picks a build of every wanted mod, and of each mod they require, out of what [`look_up`] found: the
 /// newest, stepped back where the set would not load together (the bundled jars included). Jars
 /// read for the check are kept in `cache` for [`install`].
-pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cache: &Path, bundled: &[std::path::PathBuf]) -> Result<Plan> {
+pub async fn resolve(mistinn: bool, settings: &Settings, builds: &Builds, cache: &Path, bundled: &[std::path::PathBuf]) -> Result<Plan> {
 	let mut queue: Vec<String> = wanted(mistinn, settings).iter().map(std::string::ToString::to_string).collect();
 	let mut seen: HashSet<String> = HashSet::new();
 	let mut seen_ids: HashSet<String> = HashSet::new();
@@ -192,7 +275,7 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		if !seen.insert(project.clone()) {
 			continue;
 		}
-		let options = candidates(&project, game_version, "fabric").await;
+		let options = builds.projects.get(&project).cloned().unwrap_or_default();
 		let Some((version, _)) = options.first() else {
 			missing.push(project);
 			continue;
@@ -201,13 +284,7 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		if !seen_ids.insert(id) {
 			continue;
 		}
-		for dep in version.get("dependencies").and_then(|d| d.as_array()).into_iter().flatten() {
-			if dep.get("dependency_type").and_then(|t| t.as_str()) == Some("required") {
-				if let Some(pid) = dep.get("project_id").and_then(|p| p.as_str()) {
-					queue.push(pid.to_string());
-				}
-			}
-		}
+		queue.extend(required(version).iter().map(|id| builds.name(id).to_string()));
 		choices.push(Choice {
 			slug: project,
 			options,
@@ -219,18 +296,10 @@ pub async fn resolve(game_version: &str, mistinn: bool, settings: &Settings, cac
 		.iter()
 		.map(|c| resolved(&c.slug, &c.options[c.at].0, &c.options[c.at].1))
 		.collect();
-	let shader = if settings.shaders {
-		latest(SHADER_PACK, game_version, "iris")
-			.await?
-			.map(|(v, f)| resolved(SHADER_PACK, &v, &f))
-			.filter(|r| safe_file_name(&r.file) && r.file.starts_with(SHADER_FILE) && !r.url.is_empty())
-	} else {
-		None
-	};
 	mods.sort_by(|a, b| a.file.cmp(&b.file));
 	Ok(Plan {
 		mods,
-		shader,
+		shader: builds.shader.clone(),
 		missing,
 		notes,
 	})
@@ -631,7 +700,8 @@ mod tests {
 		};
 		let cache = std::env::temp_dir().join("mistinn-compat-check");
 		std::fs::create_dir_all(&cache).unwrap();
-		let plan = resolve("26.3", true, &settings, &cache, &[]).await.unwrap();
+		let builds = look_up("26.3", true, &settings).await;
+		let plan = resolve(true, &settings, &builds, &cache, &[]).await.unwrap();
 		for note in &plan.notes {
 			println!("note: {note}");
 		}
@@ -646,6 +716,71 @@ mod tests {
 			.collect();
 		assert_eq!(set.len(), plan.mods.len());
 		assert_eq!(compat::conflicts(&set), vec![]);
+	}
+
+	/// One build of a project as Modrinth tells it: its id, and the ids of what it requires and what it only suggests.
+	fn told(id: &str, requires: &[&str], suggests: &[&str]) -> Vec<(Value, Value)> {
+		let dependencies: Vec<Value> = requires
+			.iter()
+			.map(|p| json!({"dependency_type": "required", "project_id": p}))
+			.chain(suggests.iter().map(|p| json!({"dependency_type": "optional", "project_id": p})))
+			.collect();
+		let file = json!({"filename": format!("{id}.jar"), "url": ""});
+		vec![(json!({"project_id": id, "version_number": "1", "dependencies": dependencies}), file)]
+	}
+
+	#[test]
+	fn only_what_nobody_asked_for_yet_is_asked_for_next() {
+		let mut builds = Builds::default();
+		let round = ["fabric-api", "modmenu", "appleskin", "nowhere"].map(String::from).to_vec();
+		let found = vec![
+			told("idFabric", &[], &[]),
+			told("idMenu", &["idFabric", "idText"], &["idOther"]),
+			told("idApple", &["idText", "idFabric"], &[]),
+			vec![],
+		];
+		// both need the text mod, and it is asked for once; the Fabric API is here already, under its name
+		let next = builds.take(round, found);
+		assert_eq!(next, vec!["idText".to_string()]);
+		let next = builds.take(next, vec![told("idText", &["idFabric"], &[])]);
+		assert_eq!(next, Vec::<String>::new());
+		assert_eq!(builds.name("idFabric"), "fabric-api");
+		assert_eq!(builds.name("idText"), "idText");
+		assert_eq!(builds.projects["nowhere"], vec![]);
+	}
+
+	#[tokio::test]
+	async fn each_mod_is_picked_once_under_the_name_it_was_wanted_by() {
+		let cache = std::env::temp_dir().join(format!("mistinn-pick-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&cache);
+		std::fs::create_dir_all(&cache).unwrap();
+		for id in ["idFabric", "idMenu", "idText"] {
+			let mut jar = zip::ZipWriter::new(std::fs::File::create(cache.join(format!("{id}.jar"))).unwrap());
+			jar.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+			serde_json::to_writer(&mut jar, &json!({"id": id.to_lowercase(), "version": "1.0.0"})).unwrap();
+			jar.finish().unwrap();
+		}
+		let mut builds = Builds::default();
+		let round = ["fabric-api", "modmenu"].map(String::from).to_vec();
+		let next = builds.take(
+			round,
+			vec![told("idFabric", &[], &[]), told("idMenu", &["idFabric", "idText"], &[])],
+		);
+		builds.take(next, vec![told("idText", &["idFabric"], &[])]);
+		let hw = crate::hardware::Hardware {
+			ram_mb: 16384,
+			threads: 8,
+			cpu: String::new(),
+			gpu: String::new(),
+			vram_mb: 4096,
+			gpu_class: "mid",
+		};
+		let settings = crate::presets::settings(crate::presets::Preset::Smooth, &hw);
+		let plan = resolve(true, &settings, &builds, &cache, &[]).await.unwrap();
+		let slugs: Vec<&str> = plan.mods.iter().map(|m| m.slug.as_str()).collect();
+		assert_eq!(slugs, vec!["fabric-api", "modmenu", "idText"]);
+		assert!(plan.missing.contains(&"sodium".to_string()));
+		let _ = std::fs::remove_dir_all(&cache);
 	}
 
 	#[test]

@@ -10,7 +10,7 @@ use serde_json::Value;
 const META: &str = "https://meta.fabricmc.net/v2";
 
 /// Whether Fabric supports this game version at all.
-pub async fn supports(game_version: &str) -> Result<bool> {
+async fn supports(game_version: &str) -> Result<bool> {
 	let versions: Value = net::json(&format!("{META}/versions/game")).await?;
 	Ok(versions
 		.as_array()
@@ -18,7 +18,7 @@ pub async fn supports(game_version: &str) -> Result<bool> {
 }
 
 /// The newest stable loader for the game version.
-pub async fn latest_loader(game_version: &str) -> Result<String> {
+async fn latest_loader(game_version: &str) -> Result<String> {
 	let loaders: Value = net::json(&format!("{META}/versions/loader/{game_version}")).await?;
 	let list = loaders.as_array().ok_or_else(|| anyhow!("no Fabric loader for {game_version}"))?;
 	let pick = list
@@ -33,6 +33,15 @@ pub async fn latest_loader(game_version: &str) -> Result<String> {
 		.to_string())
 }
 
+/// The launch profile of the newest stable loader for a game version; none when Fabric does not support it.
+pub async fn find(game_version: &str) -> Result<Option<Profile>> {
+	let (supported, loader) = tokio::join!(supports(game_version), latest_loader(game_version));
+	if !supported.unwrap_or(false) {
+		return Ok(None);
+	}
+	Ok(Some(profile(game_version, &loader?).await?))
+}
+
 /// What Fabric adds to a game version: its main class, its libraries and its extra arguments.
 pub struct Profile {
 	pub main_class: String,
@@ -42,7 +51,7 @@ pub struct Profile {
 }
 
 /// Fabric's launch profile for a game version and loader version.
-pub async fn profile(game_version: &str, loader: &str) -> Result<Profile> {
+async fn profile(game_version: &str, loader: &str) -> Result<Profile> {
 	let json: Value = net::json(&format!("{META}/versions/loader/{game_version}/{loader}/profile/json")).await?;
 	let mut libraries = vec![];
 	for lib in json.get("libraries").and_then(|l| l.as_array()).into_iter().flatten() {
