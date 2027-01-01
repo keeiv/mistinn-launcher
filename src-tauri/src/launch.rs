@@ -30,6 +30,12 @@ const G1_ARGS: [&str; 7] = [
 	"-XX:+ParallelRefProcEnabled",
 ];
 
+/// Smaller headers on every object in memory, as the official launcher has them on for the same versions: the game
+/// keeps about a twelfth less in memory, and runs no slower for it.
+const COMPACT_HEADERS: &str = "-XX:+UseCompactObjectHeaders";
+/// The first Java that takes [`COMPACT_HEADERS`] without being told to unlock it; an older one does not start with it.
+const COMPACT_HEADERS_SINCE: u64 = 25;
+
 /// How far a launch has got, sent to the window as it goes.
 #[derive(Debug, Clone, Serialize)]
 pub struct Progress {
@@ -392,6 +398,10 @@ pub async fn run(
 	if !own.iter().any(|arg| chooses_collector(arg)) {
 		jvm.extend(G1_ARGS.iter().map(ToString::to_string));
 	}
+	// what the player's own Java can take is not known here
+	if request.advanced.java_path.is_empty() && takes_compact_headers(&version) {
+		jvm.push(COMPACT_HEADERS.into());
+	}
 	jvm.push("-Dfile.encoding=UTF-8".into());
 	if let Some((_, argument)) = &logging {
 		jvm.push(argument.clone());
@@ -569,9 +579,27 @@ fn chooses_collector(arg: &str) -> bool {
 	arg.starts_with("-XX:+Use") && arg.ends_with("GC")
 }
 
+/// Whether the Java a version is played with takes [`COMPACT_HEADERS`].
+fn takes_compact_headers(version: &Value) -> bool {
+	version
+		.pointer("/javaVersion/majorVersion")
+		.and_then(Value::as_u64)
+		.is_some_and(|java| java >= COMPACT_HEADERS_SINCE)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn only_a_java_that_takes_compact_headers_is_given_them() {
+		let java = |major: u64| serde_json::json!({"javaVersion": {"majorVersion": major}});
+		assert!(takes_compact_headers(&java(25)));
+		for older in [8, 17, 21, 24] {
+			assert!(!takes_compact_headers(&java(older)), "{older}");
+		}
+		assert!(!takes_compact_headers(&serde_json::json!({})), "the oldest versions do not say");
+	}
 
 	#[test]
 	fn artifact_keys_ignore_versions_but_not_classifiers() {
